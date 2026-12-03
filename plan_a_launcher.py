@@ -246,7 +246,7 @@ def stage_inspect():
     rc = run_py([MAIN, "--stage", "inspect", "--state", REPORT / "_inspect.json"])
     print()
     if rc == 0:
-        print("  [OK] Inspection complete. For a new account, run 04 -> 05 -> 06 or use 03 to start.")
+        print("  [OK] Inspection complete. For a new account, run 04 -> 08 -> 05 -> 08 -> 06 or use 03 to start.")
     else:
         print("  [!] Inspection failed. Common causes:")
         print("      - Google One is not installed or the target account is not signed in")
@@ -297,10 +297,11 @@ STAGE_TEXT = {
         "prompt": "Enter the alias to recover > ",
     },
     "auto": {
-        "title": "03 Run all three stages - 30GB+Gmail -> 30GB+Ultra -> Ultra only",
+        "title": "03 Automated flow - 04 -> 08 -> 05 -> 08 -> 06",
         "lines": [
-            "Run initial -> add-ultra -> strip-base in sequence",
-            "Each stage opens checkout; review and purchase manually, then enter y to verify. The workflow pauses between stages",
+            "Run Stage 1 -> recover -> Stage 2 -> recover -> Stage 3",
+            "Recovery re-reads Google Play after Stage 1 and Stage 2 before the next checkout",
+            "Each purchase still requires manual review and confirmation with y",
             "You press Subscribe yourself. The account must not have Google One at the start",
         ],
         "prompt": "Enter the account alias, for example acc1 > ",
@@ -328,7 +329,7 @@ def run_stage(stage):
     print()
     if rc == 0:
         if stage == "auto":
-            print("  [OK] All three stages were verified and saved.")
+            print("  [OK] Automated flow 04 -> 08 -> 05 -> 08 -> 06 completed.")
             print("       Finally, check the Play subscription page to confirm that the next payment contains Ultra only.")
         elif stage == "initial":
             print("  [OK] Stage 1 complete. Run 05_STAGE_2_REPLACE_GMAIL_WITH_ULTRA.bat with alias %s." % alias)

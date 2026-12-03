@@ -440,7 +440,13 @@ setInterval(function() {}, 1000);
 
 
 def auto_stages():
-    return [STAGE_INITIAL, STAGE_ADD_ULTRA, STAGE_STRIP_BASE]
+    return [
+        STAGE_INITIAL,
+        STAGE_RECOVER,
+        STAGE_ADD_ULTRA,
+        STAGE_RECOVER,
+        STAGE_STRIP_BASE,
+    ]
 
 
 def can_advance(launched, purchase):
@@ -660,8 +666,19 @@ class StageController:
         self.store.record(purchase, offer_tokens, stage)
         return purchase
 
+    def recover(self):
+        offers = self.bridge.query(products_for_query(STAGE_RECOVER))
+        state = recover_state(self.store, offers, self.bridge.verify())
+        print("   [recover] State is %s (%s)." % (
+            state["last_stage"], ", ".join(state.get("products") or []),
+        ), flush=True)
+        return state
+
     def run_auto(self):
-        return [self.run(stage) for stage in auto_stages()]
+        results = []
+        for stage in auto_stages():
+            results.append(self.recover() if stage == STAGE_RECOVER else self.run(stage))
+        return results
 
 
 def ensure_billing_module(device_module, remote_path, local_source):

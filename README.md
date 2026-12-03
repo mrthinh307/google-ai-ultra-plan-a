@@ -57,7 +57,7 @@ Inspect offers and the current subscription without changing anything:
 python multiline_ultra.py --stage inspect
 ```
 
-Run all three stages:
+Run the automated flow (`04 -> 08 -> 05 -> 08 -> 06`). Recovery re-reads Google Play after Stage 1 and Stage 2 before the next checkout:
 
 ```bash
 python multiline_ultra.py --stage auto

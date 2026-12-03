@@ -129,7 +129,34 @@ class PlanATests(unittest.TestCase):
         self.assertEqual(message["expectedProducts"], [ULTRA])
         self.assertEqual(
             mu.auto_stages(),
+            [
+                mu.STAGE_INITIAL,
+                mu.STAGE_RECOVER,
+                mu.STAGE_ADD_ULTRA,
+                mu.STAGE_RECOVER,
+                mu.STAGE_STRIP_BASE,
+            ],
+        )
+
+    def test_auto_flow_recovers_between_purchase_stages(self):
+        bridge = FakeBridge(self.offers)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = mu.StateStore(Path(tmp) / "state.json")
+            controller = mu.StageController(bridge, store, confirm=lambda _message: True)
+            controller.run_auto()
+        self.assertEqual(
+            bridge.stages,
             [mu.STAGE_INITIAL, mu.STAGE_ADD_ULTRA, mu.STAGE_STRIP_BASE],
+        )
+        self.assertEqual(
+            bridge.queries,
+            [
+                [BASE, GMAIL],
+                [BASE, GMAIL, ULTRA],
+                [BASE, ULTRA],
+                [BASE, GMAIL, ULTRA],
+                [ULTRA],
+            ],
         )
 
     def test_recover_initial_records_existing_purchase_without_launching(self):

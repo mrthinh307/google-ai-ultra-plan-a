@@ -28,7 +28,7 @@ def main():
     print("  You confirm each transaction; the script never presses Subscribe")
     print("=" * 60)
     print("\n  1. Inspect offers and the current subscription (read-only)")
-    print("  2. Run all three stages")
+    print("  2. Run automated flow (04 -> 08 -> 05 -> 08 -> 06)")
     print("  3. Continue from Stage 1")
     print("  4. Continue from Stage 2")
     print("  5. Continue from Stage 3")

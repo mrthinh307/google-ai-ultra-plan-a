@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Plan A - 03 Run all three stages
+title Plan A - 03 Automated flow 04-08-05-08-06
 fltmc >nul 2>&1
 if not errorlevel 1 goto :elevated
 echo   Requesting administrator rights - choose "Yes" in the UAC prompt...
