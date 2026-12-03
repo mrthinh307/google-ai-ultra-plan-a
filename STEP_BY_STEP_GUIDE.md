@@ -152,6 +152,8 @@ You can double-click:
 00_主菜单_多账号.bat
 ```
 
+You can double-click `08_RECOVER.bat` to recover the state. It only asks for the alias and does not open checkout.
+
 Use the same alias for every stage, for example `acc1`.
 
 | Choice | Function |

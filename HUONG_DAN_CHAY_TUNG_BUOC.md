@@ -152,6 +152,8 @@ Bạn có thể nhấp đúp:
 00_主菜单_多账号.bat
 ```
 
+Bạn có thể nhấp đúp `08_RECOVER.bat` để khôi phục trạng thái. File chỉ hỏi bí danh và không mở thanh toán.
+
 Nhập cùng một bí danh cho mọi bước, ví dụ `acc1`.
 
 | Lựa chọn | Chức năng |

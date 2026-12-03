@@ -288,13 +288,13 @@ STAGE_TEXT = {
         "prompt": "Nhập đúng bí danh đã dùng ở 05 > ",
     },
     "recover": {
-        "title": "Khôi phục bước 1 từ giao dịch hiện có",
+        "title": "Khôi phục trạng thái từ giao dịch hiện có",
         "lines": [
-            "Chỉ đọc giao dịch 30GB + Gmail từ Play và ghi lại tệp trạng thái",
+            "Chỉ đọc giao dịch Google One từ Play và tự nhận diện bước cao nhất đã hoàn tất",
             "Không mở màn hình thanh toán và không tạo giao dịch mới",
-            "Dùng sau khi đã mua bước 1 nhưng cửa sổ script bị đóng trước khi nhập y",
+            "Dùng khi đã mua một bước nhưng cửa sổ script bị đóng trước khi nhập y",
         ],
-        "prompt": "Nhập bí danh của tài khoản đã mua bước 1 > ",
+        "prompt": "Nhập bí danh của tài khoản cần khôi phục > ",
     },
     "auto": {
         "title": "03 Toàn bộ ba giai đoạn - 30GB+Gmail → 30GB+Ultra → chỉ Ultra",
@@ -337,7 +337,7 @@ def run_stage(stage):
         elif stage == "strip-base":
             print("  [OK] Bước 3 hoàn tất, quy trình Plan A của tài khoản này đã kết thúc.")
         elif stage == "recover":
-            print("  [OK] Đã khôi phục trạng thái bước 1. Có thể chạy bước 2 với cùng bí danh %s." % alias)
+            print("  [OK] Đã khôi phục trạng thái. Có thể tiếp tục bước kế tiếp với cùng bí danh %s." % alias)
     elif rc == 2:
         print("  [!] Bạn đã dừng trước khi xác nhận kiểm tra giao dịch bằng y.")
         print("      Các bước đã xác minh và lưu có thể tiếp tục qua 05 / 06 với bí danh %s." % alias)
