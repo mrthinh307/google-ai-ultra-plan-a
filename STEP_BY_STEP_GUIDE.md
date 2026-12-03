@@ -17,7 +17,8 @@ The script only opens the Google Play checkout screen. You must review the price
 Start MuMu, sign in to the target Google account, enable ROOT, and enable ADB debugging. Open PowerShell in the repository folder.
 
 ```powershell
-Set-Location -LiteralPath 'D:\vớ vẩn folder\Google_AI_Ultra'
+# Replace <repo-folder> with the extracted repository folder on the client machine.
+Set-Location -LiteralPath 'C:\path\to\Google_AI_Ultra'
 ```
 
 Check Python and the connected device.

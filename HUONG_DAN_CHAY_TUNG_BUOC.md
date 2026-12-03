@@ -17,7 +17,8 @@ Script chỉ mở màn hình thanh toán Google Play. Bạn tự kiểm tra giá
 Mở MuMu, đăng nhập đúng tài khoản Google và bật ROOT cùng ADB debugging. Từ PowerShell, chuyển tới thư mục repo.
 
 ```powershell
-Set-Location -LiteralPath 'D:\vớ vẩn folder\Google_AI_Ultra'
+# Thay <repo-folder> bằng thư mục đã giải nén repo trên máy khách.
+Set-Location -LiteralPath 'C:\path\to\Google_AI_Ultra'
 ```
 
 Kiểm tra Python và thiết bị.
