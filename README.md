@@ -1,54 +1,69 @@
-# Plan A — 30GB + Gmail Add On → AI Ultra
+# Plan A - 30GB + Gmail Add On -> AI Ultra
 
-Công cụ chuyên dụng gồm ba giai đoạn dùng Google Play Billing 9.1.0.
+This tool implements a three-stage Google Play Billing 9.1.0 subscription workflow:
 
-1. `initial` — `g1.30gb + g1.workspace_addon`
-2. `add-ultra` — Giữ lại 30GB, thay Gmail Add On bằng `g1.ai.pro` (dùng `WITHOUT_PRORATION` ở cấp mục hàng).
-3. `strip-base` — Bỏ 30GB, chỉ giữ lại `g1.ai.pro`.
+1. `initial` - create `g1.30gb + g1.workspace_addon`.
+2. `add-ultra` - keep 30GB and replace Gmail Add On with `g1.ai.pro` using `WITHOUT_PRORATION` at item level.
+3. `strip-base` - remove 30GB and keep only `g1.ai.pro`.
 
-Script mở màn hình thanh toán Play, **bạn tự nhấn đăng ký**. Sau khi kiểm tra và hoàn tất từng giao dịch, nhập `y`. Script chỉ tiếp tục khi xác minh được đơn hàng mới có danh sách sản phẩm khớp hoàn toàn.
+The script only opens the Google Play checkout screen. You must review and confirm each purchase yourself, then enter `y`. The script continues only after it verifies a new purchase with the exact expected product list.
 
-## Môi trường
+## Requirements
 
-- Python 3.9 trở lên.
-- Điện thoại Android đã root hoặc giả lập MuMu đã root, bật gỡ lỗi ADB.
-- Thiết bị đã đăng nhập tài khoản Google cần dùng và mở được Cửa hàng Play, Google One.
-- Tài khoản đã liên kết phương thức thanh toán. Trước khi bắt đầu `initial`, tài khoản nên chưa có gói Google One.
-- Máy tính đã cài adb. Có thể dùng `ADB_PATH` để chỉ định `adb.exe`.
+- Python 3.9 or newer.
+- A rooted Android phone or a rooted MuMu emulator with ADB debugging enabled.
+- The target Google account signed in to Google Play and Google One.
+- A payment method linked to the account. The account should not have an existing Google One subscription before `initial`.
+- `adb.exe` installed and available on `PATH`, or configured through `ADB_PATH`.
 
-Cài các thư viện Python cần thiết bằng lệnh sau.
+Install the Python dependencies:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-Script tự kết nối thiết bị, kiểm tra root, khởi động lại Google One, chạy frida-server cùng phiên bản với máy tính và đẩy `modules/module_910.apk` lên thiết bị. Khi thoát, script dọn các tiến trình Frida. Chỉ chạy một phiên script và tránh mở phiên Frida khác cùng lúc.
+The script connects to the device, checks root, restarts Google One, starts a matching `frida-server`, and pushes `modules/module_910.apk`. Frida processes are cleaned up when the script exits. Run only one copy of the workflow at a time.
 
-Việc xác minh đơn hàng đọc trực tiếp `library.db` của Play, tránh phụ thuộc callback Frida Purchase dễ hết thời gian chờ hoặc xung đột nạp lớp.
+Order verification reads Google Play's `library.db` directly instead of relying on Frida purchase callbacks, which can time out or conflict during class loading.
 
-## Cách sử dụng
+## Usage
 
-Trên Windows, nhấp đúp vào tệp sau.
+On Windows, run the main menu:
 
 ```text
 PlanA_30GB_Gmail_to_Ultra.bat
 ```
 
-Bạn cũng có thể chạy trực tiếp từ dòng lệnh.
+The numbered launchers are also available:
 
-Tra cứu ưu đãi và gói đăng ký hiện tại ở chế độ chỉ đọc.
+```text
+01_ENV_CHECK_AND_REPAIR.bat
+02_READ_ONLY_OFFERS_AND_SUBSCRIPTIONS.bat
+03_FULL_THREE_STAGE_AUTO.bat
+04_STAGE_1_30GB_PLUS_GMAIL.bat
+05_STAGE_2_REPLACE_GMAIL_WITH_ULTRA.bat
+06_STAGE_3_REMOVE_30GB_KEEP_ULTRA.bat
+07_OFFLINE_SELF_TEST.bat
+08_RECOVER.bat
+09_OPEN_CUSTOMER_GUIDE.bat
+99_CLEANUP_STOP_FRIDA.bat
+```
+
+You can also run the Python entry point directly.
+
+Inspect offers and the current subscription without changing anything:
 
 ```bash
 python multiline_ultra.py --stage inspect
 ```
 
-Chạy đầy đủ ba bước.
+Run all three stages:
 
 ```bash
 python multiline_ultra.py --stage auto
 ```
 
-Tiếp tục từ một bước cụ thể.
+Run one stage:
 
 ```bash
 python multiline_ultra.py --stage initial
@@ -56,36 +71,38 @@ python multiline_ultra.py --stage add-ultra
 python multiline_ultra.py --stage strip-base
 ```
 
-Khôi phục trạng thái bước 1 sau khi giao dịch đã mua nhưng cửa sổ script bị đóng trước khi nhập `y`.
+Recover the highest completed stage from an existing Google Play purchase without opening checkout:
 
 ```bash
 python multiline_ultra.py --stage recover
 ```
 
-Khi nhấp đúp tệp bat, bạn sẽ được yêu cầu nhập **bí danh tài khoản hiện tại** bằng chữ cái, chữ số, dấu gạch dưới hoặc gạch ngang, ví dụ `account-1`, `account-2`. Mỗi bí danh tương ứng một tệp trạng thái riêng. Khi đổi tài khoản Google, dùng bí danh khác. Khi chạy tiếp cùng tài khoản, dùng lại bí danh ban đầu.
+Every launcher asks for an account alias containing letters, numbers, `_`, or `-`, for example `account-1`. Use a different alias for each Google account and reuse the same alias when continuing that account. Each alias maps to its own state file.
 
-Dòng lệnh dùng tệp trạng thái mặc định `multiline-ultra-report/plan-a-state.json`. Có thể chỉ định tệp khác bằng lệnh sau.
+The default state path is `multiline-ultra-report/plan-a-state.json`. To select a different file:
 
 ```bash
 python multiline_ultra.py --stage auto --state multiline-ultra-report/account-a.json
 ```
 
-Nếu trạng thái chưa phù hợp với giai đoạn đích, script dừng trước khi mở màn hình thanh toán. Tránh ghép thủ công token từ tài khoản khác hoặc quy trình khác.
+If the saved state does not match the requested stage, the script stops before opening checkout. Never combine tokens from different accounts or workflows.
 
-## Kiểm tra từng bước
+## Stage verification
 
-- Bước 1. Kiểm tra 30GB, Gmail Add On, số tiền thực trả hôm nay, từng ưu đãi và tổng giá các kỳ sau.
-- Bước 2. Kiểm tra 30GB được giữ, Gmail được thay thế, thời điểm Ultra có hiệu lực, tổng tiền hôm nay, ngày thu phí gộp lần đầu và tổng giá các kỳ sau.
-- Bước 3. Kiểm tra Ultra đang có được giữ lại, 30GB được bỏ, tổng tiền hôm nay, giá các kỳ sau và ngày hiệu lực. Màn hình thanh toán phải nói rõ đang bỏ 30GB.
+- Stage 1: confirm 30GB, Gmail Add On, today's charge, item discounts, and future renewal totals.
+- Stage 2: confirm that 30GB remains, Gmail is replaced, the Ultra effective date, today's charge, the first combined renewal date, and future renewal totals.
+- Stage 3: confirm that the existing Ultra item is kept, 30GB is removed, today's charge, future renewal price, and the effective date. The checkout must clearly state that 30GB is being removed.
 
-Sau bước 3, trang đăng ký Play có thể vẫn hiển thị gói kết hợp của chu kỳ hiện tại. Hãy xác nhận **lần thanh toán tiếp theo chỉ bao gồm Ultra**, tức 30GB hết hạn và ngừng gia hạn.
+After Stage 3, Google Play may still show a combined plan for the current billing period. Confirm that the next scheduled payment contains Ultra only and that 30GB will not renew.
 
-Giá và ngày thanh toán căn cứ vào màn hình thanh toán Play của tài khoản hiện tại. Script không ấn định sẵn số tiền.
+Prices and dates come from the Google Play checkout for the current account. The script does not hard-code currency values.
 
-## Kiểm tra ngoại tuyến
+## Offline checks
 
 ```bash
 python -m unittest discover -s tests -v
-python -m py_compile multiline_ultra.py plan_a_device.py
+python -m py_compile multiline_ultra.py plan_a_device.py plan_a_launcher.py plan_a_menu.py plan_a_envcheck.py
 python -m zipfile -t modules/module_910.apk
 ```
+
+For customer-facing instructions, see [`CUSTOMER_GUIDE.md`](CUSTOMER_GUIDE.md). For the detailed operator workflow, see [`OPERATIONS_GUIDE.md`](OPERATIONS_GUIDE.md) and [`STEP_BY_STEP_GUIDE.md`](STEP_BY_STEP_GUIDE.md).

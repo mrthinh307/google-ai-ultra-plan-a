@@ -1,9 +1,9 @@
 @echo off
 setlocal
-title Plan A - 99 Don dep
+title Plan A - 99 Cleanup and stop Frida
 fltmc >nul 2>&1
 if not errorlevel 1 goto :elevated
-echo   Dang yeu cau quyen quan tri - hay chon "Yes" trong hop thoai UAC...
+echo   Requesting administrator rights - choose "Yes" in the UAC prompt...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -Verb RunAs" >nul 2>&1
 exit /b
 
@@ -14,14 +14,14 @@ if errorlevel 1 goto :fail
 "%PYEXE%" "%~dp0plan_a_launcher.py" --stage cleanup
 set "RC=%ERRORLEVEL%"
 echo.
-echo   Nhan phim bat ky de tiep tuc...
+echo   Press any key to continue...
 pause >nul
 exit /b %RC%
 
 :fail
 echo.
-echo   [X] Khoi tao moi truong that bai. Hay chay 01 truoc.
+echo   [X] Environment initialization failed. Run step 01 first.
 echo.
-echo   Nhan phim bat ky de tiep tuc...
+echo   Press any key to continue...
 pause >nul
 exit /b 1

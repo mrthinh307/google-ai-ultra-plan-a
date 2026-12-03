@@ -1,4 +1,4 @@
-"""Menu tiếng Việt cho nhiều tài khoản Plan A, được gọi từ trình khởi chạy batch ASCII."""
+"""English multi-account Plan A menu called by the ASCII batch launcher."""
 
 import os
 import re
@@ -21,33 +21,33 @@ STAGES = {
 def main():
     configure_console()
     if os.name == "nt":
-        os.system("title Plan A - Nhieu tai khoan")
+        os.system("title Plan A - Multiple accounts")
     base = Path(__file__).resolve().parent
     print("=" * 60)
-    print("  30GB + Gmail → 30GB + AI Ultra → AI Ultra")
-    print("  Bạn tự xác nhận giao dịch, script không tự nhấn đăng ký")
+    print("  30GB + Gmail -> 30GB + AI Ultra -> AI Ultra")
+    print("  You confirm each transaction; the script never presses Subscribe")
     print("=" * 60)
-    print("\n  1. Xem ưu đãi và gói đăng ký hiện tại (chỉ đọc)")
-    print("  2. Chạy toàn bộ ba giai đoạn")
-    print("  3. Tiếp tục từ bước 1")
-    print("  4. Tiếp tục từ bước 2")
-    print("  5. Tiếp tục từ bước 3")
-    print("  6. Khôi phục bước 1 từ giao dịch đã có")
-    print("  0. Thoát\n")
+    print("\n  1. Inspect offers and the current subscription (read-only)")
+    print("  2. Run all three stages")
+    print("  3. Continue from Stage 1")
+    print("  4. Continue from Stage 2")
+    print("  5. Continue from Stage 3")
+    print("  6. Recover the highest completed stage")
+    print("  0. Exit\n")
     try:
-        alias = input("Nhập bí danh tài khoản hiện tại (chữ cái/số/_/-) > ").strip()
+        alias = input("Enter the current account alias (letters/numbers/_/-) > ").strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]+", alias):
-            print("Bí danh phải có chữ cái, số, dấu gạch dưới hoặc gạch ngang và phải có ít nhất một ký tự.")
+            print("The alias must contain at least one letter, number, underscore, or hyphen.")
             return 1
-        choice = input("Chọn [0-6] > ").strip()
+        choice = input("Choose [0-6] > ").strip()
         if choice == "0":
-            print("Đã hủy.")
+            print("Cancelled.")
             return 0
         if choice not in STAGES:
-            print("Lựa chọn không hợp lệ. Hãy nhập từ 0 đến 6.")
+            print("Invalid choice. Enter a number from 0 to 6.")
             return 1
         state = Path("multiline-ultra-report") / (alias + ".json")
-        print("Tệp trạng thái %s" % state)
+        print("State file: %s" % state)
         command = [
             sys.executable,
             str(base / "multiline_ultra.py"),
@@ -56,12 +56,12 @@ def main():
         ]
         return subprocess.call(command, cwd=str(base))
     except (EOFError, KeyboardInterrupt):
-        print("\nĐã hủy.")
+        print("\nCancelled.")
         return 130
     finally:
         if sys.stdin.isatty():
             try:
-                input("\nNhấn Enter để thoát…")
+                input("\nPress Enter to exit...")
             except (EOFError, KeyboardInterrupt):
                 pass
 

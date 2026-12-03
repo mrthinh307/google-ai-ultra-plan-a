@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Plan A kiểm tra và tự sửa môi trường.
+"""Plan A environment checker and repair tool.
 
-Được gọi từ 01_环境自检与修复.bat. Các mục kiểm tra gồm
-  Phiên bản Python, frida 16.x, adb, kết nối giả lập/thiết bị thật, root, Cửa hàng Play, Google One,
-  mô-đun Billing 9.1.0 cục bộ, frida-server (tùy chọn tải trước), quyền ghi thư mục làm việc.
+Called by 01_ENV_CHECK_AND_REPAIR.bat. Checks include Python, Frida 16.x, adb,
+the emulator or physical device, root, Google Play, Google One, the local
+Billing 9.1.0 module, optional frida-server prefetch, and workspace write access.
 
-Tự sửa các mục có thể sửa. Cài frida 16.x nếu sai phiên bản (có máy chủ Tsinghua dự phòng),
-tìm adb trong đường dẫn cài đặt phổ biến và lưu ADB_PATH, tự adb connect nếu chưa kết nối,
-tải trước và đẩy frida-server theo ABI thiết bị nếu còn thiếu.
+Repairs supported items where possible. It installs Frida 16.x when needed,
+finds adb in common installation paths, saves ADB_PATH, connects to the device,
+and downloads and pushes frida-server for the device ABI when required.
 
-Cách dùng
-  python plan_a_envcheck.py            Chỉ kiểm tra
-  python plan_a_envcheck.py --fix      Kiểm tra và tự sửa
+Usage
+  python plan_a_envcheck.py            Check only
+  python plan_a_envcheck.py --fix      Check and repair
   python plan_a_envcheck.py --fix --prefetch-frida-server
 """
 
@@ -34,7 +34,7 @@ RUNTIME_DIR = BASE / ".runtime"
 ENV_LOCAL = BASE / "_env.local.bat"
 MODULE_APK = BASE / "modules" / "module_910.apk"
 if not MODULE_APK.is_file():
-    MODULE_APK = BASE / "modules" / "mo_dun_billing_910.apk"
+    MODULE_APK = BASE / "modules" / "billing_module_910.apk"
 
 PKG_ONE = "com.google.android.apps.subscriptions.red"
 PKG_PLAY = "com.android.vending"
@@ -66,7 +66,7 @@ FAILS = []
 WARNS = []
 
 
-# --------------------------------------------------------------------------- Xuất thông tin
+# --------------------------------------------------------------------------- Output helpers
 
 def ok(msg):
     print("   [OK] %s" % msg, flush=True)
@@ -90,7 +90,7 @@ def head(msg):
     print("\n== %s ==" % msg, flush=True)
 
 
-# --------------------------------------------------------------------------- Công cụ
+# --------------------------------------------------------------------------- Command helpers
 
 def run(cmd, timeout=120):
     try:
@@ -101,9 +101,9 @@ def run(cmd, timeout=120):
             proc.stderr.decode("utf-8", "ignore").strip(),
         )
     except FileNotFoundError:
-        return 127, "", "Không tìm thấy lệnh %s" % cmd[0]
+        return 127, "", "Command not found: %s" % cmd[0]
     except subprocess.TimeoutExpired:
-        return 124, "", "Lệnh hết thời gian chờ %s" % " ".join(cmd)
+        return 124, "", "Command timed out: %s" % " ".join(cmd)
     except Exception as exc:  # noqa: BLE001
         return 1, "", str(exc)
 
@@ -116,17 +116,17 @@ def sh(*args, timeout=60):
     return out if code == 0 else ""
 
 
-# --------------------------------------------------------------------------- Các mục kiểm tra
+# --------------------------------------------------------------------------- Checks
 
 def check_python():
     head("Python")
     version = "%d.%d.%d" % sys.version_info[:3]
     if sys.version_info < (3, 9):
-        bad("Python %s quá cũ (cần 3.9 trở lên) tại %s" % (version, sys.executable))
+        bad("Python %s is too old (3.9 or newer is required) at %s" % (version, sys.executable))
         return False
-    ok("Python %s（%s）" % (version, sys.executable))
+    ok("Python %s (%s)" % (version, sys.executable))
     if "WindowsApps" in sys.executable:
-        warn("Đang dùng Python giữ chỗ của Microsoft Store. Nên dùng bản cài trên máy và chỉnh thứ tự PATH nếu frida không cài được")
+        warn("The Microsoft Store Python placeholder is in use. Install Python locally and adjust PATH if Frida cannot be installed")
     return True
 
 
@@ -140,48 +140,48 @@ def frida_version():
 def install_frida():
     spec = FRIDA_SPEC
     variants = [
-        ([], "Nguồn mặc định"),
-        (["-i", "https://pypi.tuna.tsinghua.edu.cn/simple"], "Máy chủ Tsinghua"),
-        (["-i", "https://mirrors.aliyun.com/pypi/simple/"], "Máy chủ Aliyun"),
+        ([], "Default index"),
+        (["-i", "https://pypi.tuna.tsinghua.edu.cn/simple"], "Tsinghua mirror"),
+        (["-i", "https://mirrors.aliyun.com/pypi/simple/"], "Aliyun mirror"),
     ]
     for extra, label in variants:
-        note("pip install %s（%s）" % (spec, label))
+        note("pip install %s (%s)" % (spec, label))
         code, out, err = run(
             [sys.executable, "-m", "pip", "install", "--disable-pip-version-check"] + extra + [spec],
             timeout=1800,
         )
         if code == 0:
-            ok("Đã cài frida (%s)" % label)
+            ok("Installed Frida (%s)" % label)
             return True
         tail = (err or out).splitlines()[-3:]
-        warn("Cài đặt thất bại (%s). %s" % (label, " / ".join(tail)))
+        warn("Installation failed (%s). %s" % (label, " / ".join(tail)))
     return False
 
 
 def check_frida(fix):
-    head("frida (trên máy tính)")
+    head("Frida (host)")
     version = frida_version()
     if version and version.split(".")[0] == str(FRIDA_MAJOR):
-        ok("frida %s phù hợp yêu cầu (16.x)" % version)
+        ok("Frida %s meets the 16.x requirement" % version)
         return version
     if version:
-        bad("frida %s không phù hợp (script cần 16.x, phiên bản frida-server phải khớp hoàn toàn với máy tính)" % version)
+        bad("Frida %s is incompatible (the script needs 16.x and frida-server must match the host exactly)" % version)
 
         if fix:
             if install_frida():
                 version = frida_version()
                 if version and version.split(".")[0] == str(FRIDA_MAJOR):
-                    ok("Đã sửa thành frida %s" % version)
+                    ok("Repaired Frida to %s" % version)
                     return version
         return ""
-    bad("Chưa cài frida (pip không tìm thấy)")
+    bad("Frida is not installed (pip could not find it)")
     if fix:
         if install_frida():
             version = frida_version()
             if version and version.split(".")[0] == str(FRIDA_MAJOR):
-                ok("Đã cài frida %s" % version)
+                ok("Installed Frida %s" % version)
                 return version
-            bad("Đã cài nhưng phiên bản khác 16.x. %s" % (version or "không xác định"))
+            bad("Installed, but the version is not 16.x: %s" % (version or "unknown"))
             return ""
     return ""
 
@@ -207,40 +207,40 @@ def find_adb():
                 found = str(path)
                 break
     if not found:
-        bad("Không tìm thấy adb.exe dùng được. Hãy cài Android platform-tools hoặc dùng adb đi kèm MuMu")
+        bad("No usable adb.exe was found. Install Android platform-tools or use the adb bundled with MuMu")
         return ""
     ADB = found
-    ok("adb：%s" % found)
+    ok("adb: %s" % found)
     if "MuMu" in found:
-        warn("Đang dùng adb đi kèm MuMu, có thể xung đột cổng trên một số máy. Ưu tiên platform-tools nếu có")
+        warn("Using MuMu's bundled adb; it may conflict with ports on some systems. Prefer platform-tools when available")
     run([ADB, "start-server"], timeout=60)
     return found
 
 
 def pick_device(fix):
     global SERIAL
-    head("Kết nối thiết bị")
+    head("Device connection")
     out = sh("devices", timeout=30)
     lines = [line for line in out.splitlines()[1:] if "\tdevice" in line]
     if not lines and fix:
         for port in EMULATOR_PORTS:
-            note("Đang thử adb connect 127.0.0.1:%s" % port)
+            note("Trying adb connect 127.0.0.1:%s" % port)
             run([ADB, "connect", "127.0.0.1:%s" % port], timeout=15)
         out = sh("devices", timeout=30)
         lines = [line for line in out.splitlines()[1:] if "\tdevice" in line]
     if not lines:
-        bad("Không tìm thấy thiết bị. Hãy mở MuMu và bật gỡ lỗi ADB cùng quyền ROOT trong cài đặt")
+        bad("No device found. Start MuMu and enable ADB debugging and ROOT in settings")
         return False
     serials = [line.split("\t")[0] for line in lines]
     SERIAL = serials[0]
-    ok("Thiết bị %s (tổng cộng %d thiết bị, %s)" % (SERIAL, len(serials), ", ".join(serials)))
+    ok("Device %s (%d device(s) total, %s)" % (SERIAL, len(serials), ", ".join(serials)))
     if len(serials) > 1:
-        warn("Phát hiện nhiều thiết bị. Script dùng thiết bị đầu tiên %s. Chỉ kết nối một thiết bị để tránh chọn nhầm" % SERIAL)
+        warn("Multiple devices detected. The script uses the first device %s. Connect only one device to avoid mistakes" % SERIAL)
     return True
 
 
 def check_root():
-    head("Quyền ROOT")
+    head("ROOT access")
     uid = sh("shell", "id", timeout=20)
     if "uid=0" not in uid:
         sh("root", timeout=25)
@@ -249,50 +249,50 @@ def check_root():
     if "uid=0" not in uid:
         uid = sh("shell", "su -c id", timeout=20)
     if "uid=0" in uid:
-        ok("Đã có quyền root %s" % uid.split(" ")[0])
+        ok("Root access is available: %s" % uid.split(" ")[0])
         return True
-    bad("Thiết bị chưa có root. Vào cài đặt MuMu → Cài đặt khác → Bật ROOT rồi khởi động lại giả lập")
+    bad("The device is not rooted. Open MuMu settings -> Other settings -> enable ROOT, then restart the emulator")
     return False
 
 
 def check_packages():
-    head("Cửa hàng Play / Google One")
+    head("Google Play / Google One")
     have = sh("shell", "pm list packages", timeout=60)
     if PKG_PLAY in have:
-        ok("Đã cài Cửa hàng Play %s" % PKG_PLAY)
+        ok("Google Play is installed: %s" % PKG_PLAY)
     else:
-        bad("Thiếu Cửa hàng Play %s. Cần bản Android có GMS để đăng nhập tài khoản Google" % PKG_PLAY)
+        bad("Google Play is missing: %s. An Android image with GMS is required for Google sign-in" % PKG_PLAY)
     if PKG_ONE in have:
-        ok("Đã cài Google One %s" % PKG_ONE)
+        ok("Google One is installed: %s" % PKG_ONE)
     else:
         bad(
-            "Thiếu Google One %s. Script cần mở ứng dụng này. "
-            "Hãy cài Google One từ Cửa hàng Play trên thiết bị rồi chạy lại" % PKG_ONE
+            "Google One is missing: %s. The script must open this app. "
+            "Install Google One from Google Play on the device and run again" % PKG_ONE
         )
         return False
     if sh("shell", "pidof %s" % PKG_PLAY, timeout=20):
-        ok("Cửa hàng Play đang chạy")
+        ok("Google Play is running")
     else:
-        warn("Cửa hàng Play chưa chạy. Script sẽ tự mở, nếu thất bại hãy mở thủ công một lần")
+        warn("Google Play is not running. The script will try to start it; open it manually once if that fails")
     return True
 
 
 def check_module():
-    head("Mô-đun Billing 9.1.0")
+    head("Billing 9.1.0 module")
     if not MODULE_APK.is_file():
-        bad("Thiếu mô-đun cục bộ %s" % MODULE_APK)
+        bad("Local module is missing: %s" % MODULE_APK)
         return False
     size = MODULE_APK.stat().st_size
     try:
         with zipfile.ZipFile(MODULE_APK) as archive:
             broken = archive.testzip()
         if broken:
-            bad("Nội dung APK mô-đun bị hỏng %s" % broken)
+            bad("The module APK contains invalid entries: %s" % broken)
             return False
     except Exception as exc:  # noqa: BLE001
-        bad("Không đọc được APK mô-đun %s" % exc)
+        bad("Could not read the module APK: %s" % exc)
         return False
-    ok("modules/module_910.apk nguyên vẹn (%d byte)" % size)
+    ok("modules/module_910.apk is intact (%d bytes)" % size)
     return True
 
 
@@ -302,13 +302,13 @@ def device_abi():
 
 
 def prefetch_frida_server(version):
-    head("frida-server (trên thiết bị, tùy chọn tải trước)")
+    head("frida-server (device, optional prefetch)")
     if not version or not ADB or not SERIAL:
-        warn("Bỏ qua. Cần phiên bản frida phù hợp và kết nối thiết bị hoạt động")
+        warn("Skipped. A matching Frida version and an active device connection are required")
         return False
     remote = "/data/local/tmp/frida-server-%s" % version
     if sh("shell", "ls %s 2>/dev/null" % remote, timeout=20):
-        ok("Thiết bị đã có %s, bỏ qua tải xuống" % remote)
+        ok("The device already has %s; skipping download" % remote)
         return True
     abi = device_abi()
     arch = {
@@ -326,38 +326,38 @@ def prefetch_frida_server(version):
     packed = RUNTIME_DIR / ("frida-server-%s.xz" % version)
     raw = RUNTIME_DIR / ("frida-server-%s" % version)
     if not raw.is_file():
-        note("Đang tải %s" % url)
+        note("Downloading %s" % url)
         try:
             with urllib.request.urlopen(url, timeout=180) as response, open(packed, "wb") as target:
                 target.write(response.read())
             with lzma.open(packed, "rb") as source, open(raw, "wb") as target:
                 target.write(source.read())
             packed.unlink(missing_ok=True)
-            ok("Đã tải và giải nén (%d byte)" % raw.stat().st_size)
+            ok("Downloaded and unpacked (%d bytes)" % raw.stat().st_size)
         except Exception as exc:  # noqa: BLE001
-            bad("Tải thất bại %s (có thể thử lại qua proxy hoặc đặt frida-server thủ công tại %s)" % (exc, remote))
+            bad("Download failed: %s (retry through a proxy or place frida-server manually at %s)" % (exc, remote))
             return False
     code, out, err = run([ADB, "-s", SERIAL, "push", str(raw), remote], timeout=180)
     if code != 0:
-        bad("Đẩy lên thiết bị thất bại %s" % (err or out))
+        bad("Push to device failed: %s" % (err or out))
         return False
     sh("shell", "chmod 755 %s" % remote, timeout=30)
-    ok("Đã đẩy %s (%s / %s)" % (remote, abi, arch))
+    ok("Pushed %s (%s / %s)" % (remote, abi, arch))
     return True
 
 
 def check_dirs():
-    head("Thư mục làm việc")
+    head("Workspace")
     try:
         REPORT_DIR.mkdir(parents=True, exist_ok=True)
         probe = REPORT_DIR / ".write-probe"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink()
-        ok("Có quyền ghi thư mục trạng thái %s" % REPORT_DIR)
+        ok("State directory is writable: %s" % REPORT_DIR)
     except Exception as exc:  # noqa: BLE001
-        bad("Không ghi được thư mục làm việc (%s). Hãy chuyển cả thư mục ra Desktop hoặc ổ D rồi chạy lại" % exc)
+        bad("Workspace is not writable (%s). Move the repository to the Desktop or a local drive and try again" % exc)
         return False
-    ok("Thư mục chương trình %s" % BASE)
+    ok("Program directory: %s" % BASE)
     return True
 
 
@@ -370,25 +370,25 @@ def write_env_local(adb_path):
             "rem do plan_a_envcheck.py tao tu dong - dung ASCII de tuong thich cmd\n"
             'set "ADB_PATH=%s"\n' % adb_path
         )
-        # newline="\r\n" Cung cấp CRLF chuẩn cho cmd, tránh chế độ văn bản nhân đôi \n ký tự xuống dòng
+        # newline="\r\n" provides standard cmd CRLF and prevents duplicated line breaks.
         with open(ENV_LOCAL, "w", encoding="utf-8", newline="\r\n") as handle:
             handle.write(content)
-        ok("Đã ghi %s (các tệp bat khác sẽ dùng lại đường dẫn adb này)" % ENV_LOCAL.name)
+        ok("Wrote %s (other batch files will reuse this ADB path)" % ENV_LOCAL.name)
     except Exception as exc:  # noqa: BLE001
-        warn("Ghi _env.local.bat thất bại %s" % exc)
+        warn("Could not write _env.local.bat: %s" % exc)
 
 
 def check_pip_health():
-    head("Khả năng sử dụng pip")
+    head("pip availability")
     code, out, _err = run([sys.executable, "-m", "pip", "--version"], timeout=120)
     if code == 0:
         ok(out.splitlines()[0])
         return True
-    warn("pip chưa hoạt động. Nếu không cài được frida, sửa pip bằng %s -m ensurepip --upgrade" % sys.executable)
+    warn("pip is not working. If Frida cannot be installed, repair pip with %s -m ensurepip --upgrade" % sys.executable)
     return False
 
 
-# --------------------------------------------------------------------------- Quy trình chính
+# --------------------------------------------------------------------------- Main workflow
 
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
@@ -397,14 +397,14 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
 
-    parser = argparse.ArgumentParser(description="Plan A kiểm tra và sửa môi trường")
-    parser.add_argument("--fix", action="store_true", help="Tự sửa các mục có thể sửa")
-    parser.add_argument("--prefetch-frida-server", action="store_true", help="Tải trước và đẩy frida-server lên thiết bị")
-    parser.add_argument("--skip-device", action="store_true", help="Chỉ kiểm tra máy tính, bỏ qua kết nối thiết bị")
+    parser = argparse.ArgumentParser(description="Plan A environment check and repair")
+    parser.add_argument("--fix", action="store_true", help="Repair supported items automatically")
+    parser.add_argument("--prefetch-frida-server", action="store_true", help="Prefetch and push frida-server to the device")
+    parser.add_argument("--skip-device", action="store_true", help="Check the host only and skip device connection")
     args = parser.parse_args(argv)
 
     print("=" * 64)
-    print("  Plan A kiểm tra môi trường%s" % (" (chế độ tự sửa)" if args.fix else " (chỉ kiểm tra)"))
+    print("  Plan A environment check%s" % (" (repair mode)" if args.fix else " (check only)"))
     print("=" * 64)
 
     check_python()
@@ -416,7 +416,7 @@ def main(argv=None):
     write_env_local(adb_path)
 
     if args.skip_device:
-        warn("Đã bỏ qua kiểm tra thiết bị (--skip-device)")
+        warn("Skipped device checks (--skip-device)")
     elif adb_path and pick_device(args.fix):
         check_root()
         check_packages()
@@ -424,20 +424,20 @@ def main(argv=None):
             prefetch_frida_server(version)
         else:
             if version and not sh("shell", "ls /data/local/tmp/frida-server-%s 2>/dev/null" % version, timeout=20):
-                note("Thiết bị chưa có frida-server (lần đầu chạy script sẽ tự tải, khoảng hơn chục MB theo tài liệu gốc)")
+                note("The device has no frida-server (the first run will download about a dozen megabytes)")
 
     print("\n" + "=" * 64)
     if FAILS:
-        print("  Có %d mục chưa đạt" % len(FAILS))
+        print("  %d check(s) failed" % len(FAILS))
         for item in FAILS:
             print("   - %s" % item)
-        print("\n  Sửa các mục trên rồi kiểm tra lại. Bắt đầu đặt hàng khi tất cả đều [OK].")
+        print("\n  Fix the items above and check again. Start checkout only when every item is [OK].")
         return 1
     if WARNS:
-        print("  Đã đạt, với %d lưu ý sau" % len(WARNS))
+        print("  Checks passed with %d warning(s)" % len(WARNS))
         for item in WARNS:
             print("   - %s" % item)
-    print("  Môi trường sẵn sàng. Chạy mục 02 chỉ đọc để kiểm tra ưu đãi và gói đăng ký của tài khoản.")
+    print("  Environment ready. Run the read-only step 02 to inspect account offers and subscriptions.")
     return 0
 
 

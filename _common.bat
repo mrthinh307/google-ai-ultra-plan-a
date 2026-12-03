@@ -1,9 +1,7 @@
 @echo off
 rem ============================================================
-rem  Khoi tao moi truong chung, duoc cac tep bat khac goi.
-rem  Dung ASCII vi cmd.exe co the giai ma sai dong UTF-8 khi
-rem  doc bat o bang ma 65001. Van ban co dau duoc xuat
-rem  tu trinh khoi chay Python.
+rem  Shared environment initialization called by the other batch files.
+rem  Keep this file ASCII because cmd.exe can decode UTF-8 incorrectly.
 rem ============================================================
 chcp 65001 >nul
 cd /d "%~dp0"
@@ -11,10 +9,10 @@ cd /d "%~dp0"
 set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
 
-rem ---- 1. dung lai duong dan adb do 01 luu ----
+rem ---- 1. Reuse the ADB path saved by step 01 ----
 if exist "%~dp0_env.local.bat" call "%~dp0_env.local.bat"
 
-rem ---- 2. tim python ----
+rem ---- 2. Find Python ----
 set "PYEXE="
 if exist "%~dp0.venv\Scripts\python.exe" set "PYEXE=%~dp0.venv\Scripts\python.exe"
 if not defined PYEXE for /f "delims=" %%I in ('where python.exe 2^>nul') do if not defined PYEXE set "PYEXE=%%I"
@@ -30,13 +28,13 @@ if not defined PYEXE if exist "C:\Python312\python.exe" set "PYEXE=C:\Python312\
 
 if not defined PYEXE (
   echo.
-  echo   [X] Khong tim thay python.exe. Chay 01 de cai Python bang winget.
-  echo       Cai thu cong Python 3.12/3.13 va chon "Add python.exe to PATH".
+  echo   [X] python.exe was not found. Run step 01 to install Python with winget.
+  echo       Or install Python 3.12/3.13 manually and select "Add python.exe to PATH".
   echo.
   exit /b 1
 )
 
-rem ---- 3. tim adb ----
+rem ---- 3. Find adb ----
 set "ADB="
 if defined ADB_PATH if exist "%ADB_PATH%" set "ADB=%ADB_PATH%"
 if not defined ADB for /f "delims=" %%I in ('where adb.exe 2^>nul') do if not defined ADB set "ADB=%%I"
@@ -52,10 +50,10 @@ if defined ADB (
   for %%D in ("%ADB%") do set "PATH=%%~dpD;%PATH%"
   "%ADB%" start-server >nul 2>&1
 ) else (
-  echo   [!] Khong tim thay adb.exe. Hay chay 01 truoc khi thao tac voi thiet bi.
+  echo   [!] adb.exe was not found. Run step 01 before using the device.
 )
 
-rem ---- 4. thu muc trang thai ----
+rem ---- 4. State directory ----
 if not exist "multiline-ultra-report" mkdir "multiline-ultra-report" >nul 2>&1
 
 echo   Python : %PYEXE%

@@ -1,4 +1,4 @@
-"""Hàm môi trường ADB, root, Frida và Google One cho Plan A."""
+"""ADB, root, Frida, and Google One environment helpers for Plan A."""
 
 import os
 import subprocess
@@ -36,7 +36,7 @@ def find_adb():
                 return candidate
             except Exception:
                 continue
-    sys.exit("Không tìm thấy adb. Hãy cài Android platform-tools và thêm vào PATH")
+    sys.exit("adb was not found. Install Android platform-tools and add it to PATH")
 
 
 def sh(*args, timeout=60, check=False):
@@ -72,12 +72,12 @@ def pick_device():
             output = sh("devices")
             lines = [line for line in output.splitlines()[1:] if "\tdevice" in line]
             if lines:
-                note("Đã kết nối giả lập 127.0.0.1:%s" % port)
+                note("Connected to emulator 127.0.0.1:%s" % port)
                 break
     if not lines:
-        sys.exit("Không tìm thấy thiết bị. Hãy mở MuMu và bật gỡ lỗi ADB")
+        sys.exit("No device found. Start MuMu and enable ADB debugging")
     SERIAL = lines[0].split("\t")[0]
-    ok("Đã kết nối thiết bị %s" % SERIAL)
+    ok("Connected to device %s" % SERIAL)
 
 
 def ensure_root():
@@ -101,7 +101,7 @@ def ensure_root():
         except Exception:
             uid = ""
     if "uid=0" not in uid:
-        sys.exit("Thiết bị chưa có quyền root. Hãy bật ROOT trong cài đặt MuMu rồi khởi động lại")
+        sys.exit("The device is not rooted. Enable ROOT in MuMu settings and restart the emulator")
 
 
 def kill_frida_processes():
@@ -124,14 +124,14 @@ def stop_frida_server():
 
 
 def ensure_frida_server(port=27042):
-    """Dùng phiên bản khớp với máy tính và duy trì dịch vụ bằng phiên ADB thường trực."""
+    """Use the host-matching version and keep the service alive through a persistent ADB session."""
     global FRIDA_PROCESS
     stop_frida_server()
     try:
         import frida
         version = frida.__version__
     except Exception:
-        sys.exit("Máy tính chưa cài frida. Hãy chạy pip install -r requirements.txt")
+        sys.exit("Frida is not installed on the host. Run pip install -r requirements.txt")
     remote = "/data/local/tmp/frida-server-%s" % version
     if not sh("shell", "ls %s 2>/dev/null" % remote):
         abi = sh("shell", "getprop ro.product.cpu.abi") or "arm64-v8a"
@@ -145,7 +145,7 @@ def ensure_frida_server(port=27042):
             "https://github.com/frida/frida/releases/download/%s/"
             "frida-server-%s-android-%s.xz" % (version, version, arch)
         )
-        note("Đang tải %s" % url)
+        note("Downloading %s" % url)
         packed = Path(tempfile.gettempdir()) / "plan-a-frida-server.xz"
         raw = Path(tempfile.gettempdir()) / "plan-a-frida-server"
         with urllib.request.urlopen(url, timeout=120) as response, open(packed, "wb") as target:
@@ -162,13 +162,13 @@ def ensure_frida_server(port=27042):
     )
     for _ in range(30):
         if ":%d" % port in sh("shell", "ss -ltnp | grep %d" % port):
-            ok("frida-server %s đang lắng nghe cổng %d" % (version, port))
+            ok("frida-server %s is listening on port %d" % (version, port))
             return
         if FRIDA_PROCESS.poll() is not None:
             break
         time.sleep(0.5)
     stop_frida_server()
-    sys.exit("Khởi động frida-server thất bại. Hãy kiểm tra quyền root và trạng thái cổng")
+    sys.exit("Could not start frida-server. Check root access and port availability")
 
 
 def ensure_vending():
@@ -180,18 +180,18 @@ def ensure_vending():
         if sh("shell", "pidof %s" % VENDING):
             time.sleep(2)
             return
-    warn("Cửa hàng Play chưa chạy. Hãy mở Cửa hàng Play rồi thử lại")
+    warn("Google Play is not running. Open Google Play and try again")
 
 
 def ensure_network():
     proxy = sh("shell", "settings get global http_proxy")
     if proxy and proxy not in ("null", ":0"):
         sh("shell", "settings put global http_proxy :0")
-        warn("Đã xóa cấu hình proxy của thiết bị (trước đó là %s)" % proxy)
+        warn("Removed the device proxy setting (previously %s)" % proxy)
     for package in ("com.github.metacubex.clash.meta", "com.github.kr328.clash"):
         if sh("shell", "pm list packages | grep -q %s && echo yes" % package):
             sh("shell", "am force-stop %s" % package)
-            warn("Đã tạm dừng %s" % package)
+            warn("Stopped %s" % package)
 
 
 def launch_app():

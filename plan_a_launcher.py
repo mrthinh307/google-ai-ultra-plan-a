@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Giao diện tiếng Việt cho Plan A.
+"""English Plan A launcher.
 
-Các lời nhắc, câu hỏi bí danh và kết quả được xuất tại đây. Tệp .bat thực hiện ba việc
-yêu cầu quyền quản trị, gọi tệp này và chờ phím. Tệp .bat dùng ASCII để tránh
-lỗi cmd giải mã từng khối UTF-8 rồi hiểu nhầm một phần văn bản thành lệnh.
+Prompts, alias questions, and results are emitted here. The batch files request
+administrator rights, call this module, and wait for a key. Batch files remain
+ASCII-safe so cmd.exe does not misread UTF-8 text as commands.
 
-Cách dùng
+Usage
   python plan_a_launcher.py --stage menu
   python plan_a_launcher.py --stage envcheck
-  python plan_a_launcher.py --stage inspect | auto | initial | add-ultra | strip-base
+  python plan_a_launcher.py --stage inspect | auto | initial | add-ultra | strip-base | recover
   python plan_a_launcher.py --stage selftest
   python plan_a_launcher.py --stage cleanup
   python plan_a_launcher.py --stage docs
@@ -30,8 +30,8 @@ MENU = BASE / "plan_a_menu.py"
 ENVCHECK = BASE / "plan_a_envcheck.py"
 MODULE_APK = BASE / "modules" / "module_910.apk"
 if not MODULE_APK.is_file():
-    MODULE_APK = BASE / "modules" / "mo_dun_billing_910.apk"
-GUIDE = BASE / "使用说明.md"
+    MODULE_APK = BASE / "modules" / "billing_module_910.apk"
+GUIDE = BASE / "CUSTOMER_GUIDE.md"
 
 ALIAS_RULE = r"[A-Za-z0-9_-]+"
 DEFAULT_ALIAS = "acc1"
@@ -66,7 +66,7 @@ def existing_states():
 
 
 def run_py(args):
-    # Tiến trình con ghi trực tiếp stdout, xả bộ đệm trước để giữ đúng thứ tự hiển thị
+    # The child writes directly to stdout; flush first so output remains ordered.
     try:
         sys.stdout.flush()
         sys.stderr.flush()
@@ -81,98 +81,98 @@ def run_py(args):
 
 
 def ask_alias(require_existing=False):
-    """Bí danh là tên ngắn cho tài khoản, dùng để phân biệt tệp trạng thái."""
-    print("  Bí danh là tên ngắn bạn đặt cho tài khoản Google để phân biệt tệp trạng thái.")
-    print("    Ví dụ acc1, acc2, work-01. Dùng chữ cái, số, dấu gạch dưới hoặc gạch ngang.")
-    print("    Dùng lại cùng bí danh khi tiếp tục tài khoản đó. Đổi bí danh khi đổi tài khoản.")
-    print("    Nhấn Enter để dùng bí danh mặc định %s." % DEFAULT_ALIAS)
+    """Ask for the short alias used to separate account state files."""
+    print("  An alias is a short name for this Google account's state file.")
+    print("    Examples: acc1, acc2, work-01. Use letters, numbers, underscore, or hyphen.")
+    print("    Reuse the same alias when continuing this account. Use a new alias for another account.")
+    print("    Press Enter to use the default alias %s." % DEFAULT_ALIAS)
     names = existing_states()
     if names:
-        print("  Các tệp trạng thái hiện có %s" % "、".join(names))
+        print("  Existing state files: %s" % ", ".join(names))
     else:
-        print("  Chưa có tệp trạng thái trong thư mục này.")
+        print("  No state files exist in this directory.")
     print()
 
     for _ in range(3):
         try:
-            answer = input("Nhập bí danh > ").strip()
+            answer = input("Enter alias > ").strip()
         except EOFError:
             answer = ""
         if not answer:
             answer = DEFAULT_ALIAS
-            print("  (Enter -> dùng bí danh mặc định %s)" % answer)
+            print("  (Enter -> using default alias %s)" % answer)
         if re.fullmatch(ALIAS_RULE, answer):
             state = REPORT / (answer + ".json")
             if require_existing and not state.is_file():
-                print("  [X] Không tìm thấy %s. Bí danh này chưa hoàn thành bước trước hoặc bị nhập sai." % state.name)
-                print("      Hãy hoàn thành bước trước hoặc dùng lại bí danh của bước trước.")
+                print("  [X] %s was not found. This alias may be wrong or the previous stage is incomplete." % state.name)
+                print("      Complete the previous stage or reuse its alias.")
                 return ""
             return answer
-        print("  [!] Hãy nhập bí danh có chữ cái, số, dấu gạch dưới hoặc gạch ngang và ít nhất một ký tự.")
-    print("  [X] Nhập sai nhiều lần, đã thoát.")
+        print("  [!] Enter at least one alias character: a letter, number, underscore, or hyphen.")
+    print("  [X] Too many invalid attempts; exiting.")
     return ""
 
 
-# --------------------------------------------------------------------------- Các giai đoạn
+# --------------------------------------------------------------------------- Stages
 
 def stage_envcheck():
-    banner("01 Kiểm tra và sửa môi trường", [
-        "Kiểm tra Python / frida / adb / thiết bị / ROOT / Cửa hàng Play / Google One / mô-đun Billing",
-        "Tự sửa phiên bản frida, ADB_PATH, tải trước frida-server và thư mục trạng thái khi có thể",
+    banner("01 Environment check and repair", [
+        "Check Python / Frida / adb / device / ROOT / Google Play / Google One / Billing module",
+        "Repair Frida, ADB_PATH, frida-server prefetch, and the state directory when possible",
     ])
     rc = run_py([ENVCHECK, "--fix", "--prefetch-frida-server"])
     print()
     if rc == 0:
-        print("  [OK] Môi trường sẵn sàng. Chạy mục 02 chỉ đọc để xác nhận có thể đọc ưu đãi và gói đăng ký.")
+        print("  [OK] Environment ready. Run read-only step 02 to inspect offers and subscriptions.")
     else:
-        print("  [!] Còn mục chưa đạt. Xử lý từng mục [X] ở trên rồi chạy lại tệp này.")
+        print("  [!] Some checks failed. Fix each [X] item above and run this launcher again.")
     return rc
 
 
 def stage_selftest():
-    banner("07 Kiểm tra ngoại tuyến (chạy trên máy tính)", [
-        "Kiểm thử đơn vị + biên dịch cú pháp + tính toàn vẹn APK mô-đun Billing",
-        "Chạy mục này khi đổi máy tính, sửa tệp py hoặc nghi tệp tải xuống bị thiếu",
+    banner("07 Offline self-test (host only)", [
+        "Unit tests + syntax compilation + Billing module APK integrity",
+        "Run this after changing computers, editing Python files, or suspecting a bad download",
     ])
-    print("[1/3] Kiểm thử đơn vị")
+    print("[1/3] Unit tests")
     rc = run_py(["-m", "unittest", "discover", "-s", "tests", "-v"])
     if rc != 0:
-        print("\n  [X] Kiểm thử đơn vị thất bại, có thể mã nguồn đã bị sửa hoặc hỏng.")
+        print("\n  [X] Unit tests failed; the source may be modified or damaged.")
         return rc
 
-    print("\n[2/3] Biên dịch cú pháp")
+    print("\n[2/3] Syntax compilation")
     rc = run_py(["-m", "py_compile", "multiline_ultra.py", "plan_a_device.py",
                  "plan_a_menu.py", "plan_a_envcheck.py", "plan_a_launcher.py"])
     if rc != 0:
-        print("\n  [X] Biên dịch cú pháp thất bại. Xem tên tệp và số dòng ở trên.")
+        print("\n  [X] Syntax compilation failed. Check the file and line number above.")
         return rc
-    print("      [OK] Cả năm tệp py đều biên dịch thành công")
+    print("      [OK] All five Python files compiled successfully")
 
-    print("\n[3/3] Tính toàn vẹn APK mô-đun Billing")
+    print("\n[3/3] Billing module APK integrity")
     if not MODULE_APK.is_file():
-        print("  [X] Thiếu %s" % MODULE_APK)
+        print("  [X] Missing %s" % MODULE_APK)
         return 1
     try:
         with zipfile.ZipFile(MODULE_APK) as archive:
             broken = archive.testzip()
     except Exception as exc:  # noqa: BLE001
-        print("  [X] Không đọc được APK %s" % exc)
+        print("  [X] Could not read APK: %s" % exc)
         return 1
     if broken:
-        print("  [X] Mục bên trong APK bị hỏng %s" % broken)
+        print("  [X] Corrupt APK entry: %s" % broken)
         return 1
-    print("      [OK] modules/module_910.apk nguyên vẹn (%d byte)" % MODULE_APK.stat().st_size)
+    print("      [OK] modules/module_910.apk is intact (%d bytes)" % MODULE_APK.stat().st_size)
 
     print()
-    print("  [OK] Kiểm tra ngoại tuyến đều đạt. Với lỗi thiết bị, chạy 01_环境自检与修复.bat.")
+    print("  [OK] All offline checks passed. For device issues, run 01_ENV_CHECK_AND_REPAIR.bat.")
     return 0
 
 
 def stage_cleanup():
-    banner("99 Dọn dẹp và kết thúc", [
-        "Dừng frida trên thiết bị, xóa library.db tạm trong /data/local/tmp và dọn bộ đệm máy tính",
-        "Giữ lại các tệp trạng thái multiline-ultra-report\\*.json",
-        "Dùng khi script bị buộc dừng, frida-server khởi động lỗi hoặc cần chạy lại từ môi trường sạch",
+    banner("99 Cleanup and exit", [
+        "Stop Frida on the device, remove the temporary library.db in /data/local/tmp, and clean host caches",
+        "Keep multiline-ultra-report\\*.json state files",
+        "Use this after an interrupted run, a frida-server failure, or when starting from a clean environment",
     ])
     import plan_a_envcheck as env
 
@@ -188,19 +188,19 @@ def stage_cleanup():
                 if len(parts) >= 2 and parts[1] == "device":
                     serials.append(parts[0])
         if not serials:
-            print("  [!] Không tìm thấy thiết bị trực tuyến, bỏ qua dọn dẹp thiết bị.")
+            print("  [!] No online device found; skipping device cleanup.")
         for serial in serials:
-            print("  Thiết bị %s" % serial)
+            print("  Device %s" % serial)
             env.run([adb, "-s", serial, "shell",
                      "ps -A | grep frida | awk '{print $2}' | xargs -r kill -9"], timeout=30)
             env.run([adb, "-s", serial, "shell",
                      "rm -f /data/local/tmp/plan_a_library_live.db"], timeout=30)
-            print("      [OK] Đã dừng frida và xóa library.db tạm")
+            print("      [OK] Stopped Frida and removed the temporary library.db")
     else:
-        print("  [!] Không tìm thấy adb, chỉ dọn bộ đệm máy tính.")
+        print("  [!] adb was not found; cleaning host caches only.")
 
     print()
-    print("  Dọn bộ đệm máy tính")
+    print("  Cleaning host caches")
     import shutil as _shutil
     for path in (BASE / "__pycache__", BASE / "tests" / "__pycache__"):
         _shutil.rmtree(path, ignore_errors=True)
@@ -208,102 +208,102 @@ def stage_cleanup():
         target = REPORT / name
         if target.exists():
             target.unlink()
-    print("      [OK] Đã dọn __pycache__ và library-live.db cục bộ (giữ bộ đệm .runtime)")
+    print("      [OK] Removed __pycache__ and local library-live.db (kept the .runtime cache)")
     print()
     names = existing_states()
-    print("  Các tệp trạng thái được giữ lại %s" % ("、".join(names) if names else "(không có)"))
+    print("  State files kept: %s" % (", ".join(names) if names else "(none)"))
     print()
-    print("  [OK] Đã dọn dẹp xong.")
+    print("  [OK] Cleanup complete.")
     return 0
 
 
 def stage_docs():
     if not GUIDE.is_file():
-        print("  [X] Không tìm thấy 使用说明.md. Hãy kiểm tra đã giải nén đầy đủ thư mục.")
+        print("  [X] CUSTOMER_GUIDE.md was not found. Check that the repository was extracted completely.")
         return 1
     try:
         os.startfile(str(GUIDE))  # type: ignore[attr-defined]
     except Exception as exc:  # noqa: BLE001
-        print("  [!] Tự mở thất bại (%s). Hãy mở thủ công tệp %s" % (exc, GUIDE))
+        print("  [!] Could not open the guide automatically (%s). Open %s manually" % (exc, GUIDE))
         return 1
-    print("  Đã mở 使用说明.md bằng ứng dụng mặc định")
+    print("  Opened CUSTOMER_GUIDE.md with the default application")
     return 0
 
 
 def stage_menu():
-    banner("Plan A - Menu chính", [
-        "30GB + Gmail → 30GB + AI Ultra → AI Ultra",
-        "Script mở màn hình thanh toán Play để bạn tự xác nhận đăng ký",
+    banner("Plan A - Main menu", [
+        "30GB + Gmail -> 30GB + AI Ultra -> AI Ultra",
+        "The script opens Google Play checkout for you to confirm manually",
     ])
     return run_py([MENU])
 
 
 def stage_inspect():
-    banner("02 Tra cứu chỉ đọc - Danh sách ưu đãi và gói đăng ký hiện tại", [
-        "Chỉ xem thông tin ưu đãi và gói đăng ký",
-        "Liệt kê được ưu đãi nghĩa là thiết bị, ROOT, frida và mô-đun Billing đã kết nối được",
+    banner("02 Read-only inspection - Offers and current subscriptions", [
+        "Read offers and subscription information only",
+        "Listed offers confirm that the device, ROOT, Frida, and Billing module are connected",
     ])
     rc = run_py([MAIN, "--stage", "inspect", "--state", REPORT / "_inspect.json"])
     print()
     if rc == 0:
-        print("  [OK] Tra cứu hoàn tất. Với tài khoản mới, chạy 04 → 05 → 06 hoặc dùng 03 để bắt đầu.")
+        print("  [OK] Inspection complete. For a new account, run 04 -> 05 -> 06 or use 03 to start.")
     else:
-        print("  [!] Tra cứu thất bại. Các nguyên nhân thường gặp")
-        print("      - Giả lập chưa cài Google One hoặc chưa đăng nhập tài khoản cần dùng")
-        print("      - MuMu chưa bật ROOT hoặc phần mềm chống virus chặn frida-server")
-        print("      - Cửa hàng Play quá cũ, không lấy được ưu đãi Billing 9.1.0")
-        print("      Chạy 01_环境自检与修复.bat để xem mục nào chưa đạt.")
+        print("  [!] Inspection failed. Common causes:")
+        print("      - Google One is not installed or the target account is not signed in")
+        print("      - ROOT is disabled in MuMu or antivirus software blocks frida-server")
+        print("      - Google Play is too old to provide Billing 9.1.0 offers")
+        print("      Run 01_ENV_CHECK_AND_REPAIR.bat to see which check failed.")
     return rc
 
 
 STAGE_TEXT = {
     "initial": {
-        "title": "04 Bước 1 - Đăng ký 30GB + Gmail Add On",
+        "title": "04 Stage 1 - Subscribe to 30GB + Gmail Add On",
         "lines": [
-            "Màn hình thanh toán gồm g1.30gb + g1.workspace_addon",
-            "Kiểm tra số tiền hôm nay, ưu đãi và tổng giá các kỳ sau của từng mục 30GB và Gmail Add On",
-            "Sau khi xác nhận mua, quay lại nhập y để script xác minh đơn hàng và lưu trạng thái",
-            "Dùng bước này cho tài khoản mới chưa có gói đăng ký Google One",
+            "Checkout contains g1.30gb + g1.workspace_addon",
+            "Check today's charge, item offers, and future renewal totals for 30GB and Gmail Add On",
+            "After confirming the purchase, return here and enter y to verify and save the state",
+            "Use this stage for a new account without an existing Google One subscription",
         ],
-        "prompt": "Nhập bí danh cho tài khoản này (lần đầu đặt tên, ví dụ acc1) > ",
+        "prompt": "Enter this account's alias (first use, for example acc1) > ",
     },
     "add-ultra": {
-        "title": "05 Bước 2 - Giữ 30GB, thay Gmail bằng AI Ultra",
+        "title": "05 Stage 2 - Keep 30GB and replace Gmail with AI Ultra",
         "lines": [
-            "Màn hình thanh toán giữ g1.30gb và dùng g1.ai.pro thay g1.workspace_addon",
-            "Chế độ thay thế WITHOUT_PRORATION (thay từng mục, không tính phí theo tỷ lệ)",
-            "Kiểm tra 30GB còn lại, Gmail được thay thế, ngày Ultra có hiệu lực, tổng tiền hôm nay và giá các kỳ sau",
-            "Điều kiện là cùng bí danh đã hoàn thành 04, trạng thái có purchaseToken của 30GB+Gmail",
+            "Checkout keeps g1.30gb and uses g1.ai.pro to replace g1.workspace_addon",
+            "WITHOUT_PRORATION replacement mode (replace the item without proration)",
+            "Check that 30GB remains, Gmail is replaced, the Ultra effective date, today's charge, and future renewal price",
+            "The same alias must have completed 04 and contain the 30GB + Gmail purchaseToken",
         ],
-        "prompt": "Nhập đúng bí danh đã dùng ở 04 > ",
+        "prompt": "Enter the exact alias used in 04 > ",
     },
     "strip-base": {
-        "title": "06 Bước 3 - Bỏ 30GB, cuối cùng chỉ giữ AI Ultra",
+        "title": "06 Stage 3 - Remove 30GB and keep AI Ultra only",
         "lines": [
-            "Màn hình thanh toán chỉ có g1.ai.pro (bỏ 30GB theo WITHOUT_PRORATION)",
-            "Kiểm tra 30GB được bỏ, tổng tiền hôm nay, giá các kỳ sau và ngày hiệu lực",
-            "Sau khi hoàn tất, kiểm tra trang đăng ký Play để xác nhận lần thanh toán tiếp theo chỉ gồm Ultra",
-            "Điều kiện là cùng bí danh đã hoàn thành 05, trạng thái có 30GB+Ultra",
+            "Checkout contains only g1.ai.pro (remove 30GB with WITHOUT_PRORATION)",
+            "Check that 30GB is removed, today's charge, future renewal price, and the effective date",
+            "After completion, check the Play subscription page to confirm the next payment contains Ultra only",
+            "The same alias must have completed 05 and contain the 30GB + Ultra state",
         ],
-        "prompt": "Nhập đúng bí danh đã dùng ở 05 > ",
+        "prompt": "Enter the exact alias used in 05 > ",
     },
     "recover": {
-        "title": "Khôi phục trạng thái từ giao dịch hiện có",
+        "title": "Recover state from existing purchases",
         "lines": [
-            "Chỉ đọc giao dịch Google One từ Play và tự nhận diện bước cao nhất đã hoàn tất",
-            "Không mở màn hình thanh toán và không tạo giao dịch mới",
-            "Dùng khi đã mua một bước nhưng cửa sổ script bị đóng trước khi nhập y",
+            "Read Google One purchases and detect the highest completed stage",
+            "Do not open checkout or create a new purchase",
+            "Use this after a purchase when the terminal closed before you entered y",
         ],
-        "prompt": "Nhập bí danh của tài khoản cần khôi phục > ",
+        "prompt": "Enter the alias to recover > ",
     },
     "auto": {
-        "title": "03 Toàn bộ ba giai đoạn - 30GB+Gmail → 30GB+Ultra → chỉ Ultra",
+        "title": "03 Run all three stages - 30GB+Gmail -> 30GB+Ultra -> Ultra only",
         "lines": [
-            "Chạy liên tiếp initial → add-ultra → strip-base",
-            "Mỗi bước mở màn hình thanh toán, chờ bạn kiểm tra và mua rồi nhập y để xác minh. Quy trình dừng hai lần giữa ba bước",
-            "Bạn tự nhấn đăng ký. Tài khoản phải chưa có gói Google One khi bắt đầu",
+            "Run initial -> add-ultra -> strip-base in sequence",
+            "Each stage opens checkout; review and purchase manually, then enter y to verify. The workflow pauses between stages",
+            "You press Subscribe yourself. The account must not have Google One at the start",
         ],
-        "prompt": "Nhập bí danh tài khoản khi bắt đầu, ví dụ acc1 > ",
+        "prompt": "Enter the account alias, for example acc1 > ",
     },
 }
 
@@ -320,33 +320,33 @@ def run_stage(stage):
         return 1
     state = REPORT / (alias + ".json")
     if stage == "initial" and state.is_file():
-        print("  [!] Bí danh đã có trạng thái. Chạy lại initial sẽ ghi đè token mới nhất trong %s" % state.name)
-    print("  Tệp trạng thái multiline-ultra-report\\%s.json" % alias)
+        print("  [!] This alias already has state. Running initial again will replace the latest token in %s" % state.name)
+    print("  State file: multiline-ultra-report\\%s.json" % alias)
     print()
 
     rc = run_py([MAIN, "--stage", stage, "--state", state])
     print()
     if rc == 0:
         if stage == "auto":
-            print("  [OK] Đã xác minh và lưu cả ba giai đoạn.")
-            print("       Cuối cùng kiểm tra trang đăng ký Play để xác nhận lần thanh toán tiếp theo chỉ gồm Ultra.")
+            print("  [OK] All three stages were verified and saved.")
+            print("       Finally, check the Play subscription page to confirm that the next payment contains Ultra only.")
         elif stage == "initial":
-            print("  [OK] Bước 1 hoàn tất. Chạy 05_第二步_换成Ultra.bat với cùng bí danh %s." % alias)
+            print("  [OK] Stage 1 complete. Run 05_STAGE_2_REPLACE_GMAIL_WITH_ULTRA.bat with alias %s." % alias)
         elif stage == "add-ultra":
-            print("  [OK] Bước 2 hoàn tất. Chạy 06_第三步_去掉30GB只留Ultra.bat với cùng bí danh %s." % alias)
+            print("  [OK] Stage 2 complete. Run 06_STAGE_3_REMOVE_30GB_KEEP_ULTRA.bat with alias %s." % alias)
         elif stage == "strip-base":
-            print("  [OK] Bước 3 hoàn tất, quy trình Plan A của tài khoản này đã kết thúc.")
+            print("  [OK] Stage 3 complete. This account's Plan A workflow is finished.")
         elif stage == "recover":
-            print("  [OK] Đã khôi phục trạng thái. Có thể tiếp tục bước kế tiếp với cùng bí danh %s." % alias)
+            print("  [OK] State recovered. Continue with the next stage using alias %s." % alias)
     elif rc == 2:
-        print("  [!] Bạn đã dừng trước khi xác nhận kiểm tra giao dịch bằng y.")
-        print("      Các bước đã xác minh và lưu có thể tiếp tục qua 05 / 06 với bí danh %s." % alias)
+        print("  [!] You stopped before confirming purchase verification with y.")
+        print("      Verified and saved stages can continue through 05 / 06 with alias %s." % alias)
     else:
-        print("  [!] Mã thoát %d. Chưa xác minh được đơn hàng mới phù hợp giai đoạn này, quy trình dừng." % rc)
+        print("  [!] Exit code %d. No new purchase matching this stage was verified; stopping." % rc)
         if stage == "strip-base":
-            print("      Việc bỏ 30GB có thể chỉ hiệu lực khi hết hạn. Lưu ảnh trang đăng ký Play, sau khi hiệu lực hãy chạy lại tệp này.")
+            print("      Removing 30GB may take effect at expiry. Save the Play subscription page and run this stage again after it takes effect.")
         else:
-            print("      Trạng thái lệch giai đoạn có thể do bước trước chưa hoàn tất hoặc đã đổi bí danh. Dùng cùng bí danh để tiếp tục.")
+            print("      A stage mismatch usually means the previous stage is incomplete or the alias changed. Reuse the same alias to continue.")
     return rc
 
 
@@ -367,13 +367,13 @@ STAGES = {
 
 def main(argv=None):
     console()
-    parser = argparse.ArgumentParser(description="Giao diện tiếng Việt Plan A")
+    parser = argparse.ArgumentParser(description="English Plan A launcher")
     parser.add_argument("--stage", required=True, choices=sorted(STAGES))
     args = parser.parse_args(argv)
     try:
         return STAGES[args.stage]()
     except KeyboardInterrupt:
-        print("\n  Đã ngắt.")
+        print("\n  Interrupted.")
         return 130
 
 

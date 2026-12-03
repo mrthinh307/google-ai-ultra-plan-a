@@ -4,9 +4,9 @@ This guide is for the `Google_AI_Ultra` repository. The workflow has three stage
 
 ```text
 30GB + Gmail Add On
-        ↓
+        v
 30GB + Google AI Ultra
-        ↓
+        v
 Google AI Ultra only
 ```
 
@@ -31,7 +31,7 @@ adb devices
 The device must appear with the status `device`. If it does not, restart MuMu, enable ADB, and run:
 
 ```bat
-01_环境自检与修复.bat
+01_ENV_CHECK_AND_REPAIR.bat
 ```
 
 Install the Python dependencies on the first run.
@@ -64,7 +64,7 @@ Review the `Offers` and `Purchases` sections.
 | `g1.workspace_addon` | Gmail Professional Add On |
 | `g1.ai.pro` | Google AI Ultra |
 
-## 3. Stage 1 — Subscribe to 30GB + Gmail
+## 3. Stage 1 - Subscribe to 30GB + Gmail
 
 Use this stage for an account that does not already have a Google One subscription.
 
@@ -82,7 +82,7 @@ y
 
 Wait for the script to report that the stage was verified and saved. If the purchase completed but the terminal was closed before `y`, use the recovery stage in section 6.
 
-## 4. Stage 2 — Replace Gmail with Ultra
+## 4. Stage 2 - Replace Gmail with Ultra
 
 ```powershell
 python multiline_ultra.py --stage add-ultra --state multiline-ultra-report\plan-a-state.json
@@ -98,7 +98,7 @@ g1.30gb + g1.ai.pro
 
 After this stage, Google Play may show a combined plan while Google One still has not displayed the Ultra benefits. Continue to Stage 3.
 
-## 5. Stage 3 — Keep Ultra and remove 30GB
+## 5. Stage 3 - Keep Ultra and remove 30GB
 
 The repository now uses the `keep-ultra` construction inside `strip-base`. Ultra is kept as an existing item and 30GB is removed.
 
@@ -119,7 +119,7 @@ After completing the purchase, return to the terminal and enter `y`.
 
 ## 6. Recover after purchasing without entering `y`
 
-The `recover` stage reads an existing `30GB + Gmail` purchase and writes the Stage 1 state. It does not open checkout.
+The `recover` stage reads active purchases, detects the highest completed Plan A stage, and updates the state file. It does not open checkout or create a new purchase.
 
 ```powershell
 python multiline_ultra.py --stage recover --state multiline-ultra-report\plan-a-state.json
@@ -149,7 +149,7 @@ If Play shows `30GB + Ultra` while Google One still shows Lite, review Stage 3. 
 You can double-click:
 
 ```text
-00_主菜单_多账号.bat
+00_MAIN_MENU_MULTI_ACCOUNT.bat
 ```
 
 You can double-click `08_RECOVER.bat` to recover the state. It only asks for the alias and does not open checkout.
@@ -163,7 +163,7 @@ Use the same alias for every stage, for example `acc1`.
 | `3` | Run Stage 1 |
 | `4` | Run Stage 2 |
 | `5` | Run Stage 3 |
-| `6` | Recover Stage 1 |
+| `6` | Recover the highest completed stage |
 | `0` | Exit |
 
 The menu stores state as `multiline-ultra-report\<alias>.json`. The commands in this guide use `plan-a-state.json`, so continue with the same execution style to avoid reading a different state file.
@@ -186,7 +186,7 @@ The script prints `[verify]` progress lines while reading Play's `library.db` an
 
 ### `adb devices` shows `offline`
 
-Restart MuMu, check ADB debugging, and run `01_环境自检与修复.bat` again.
+Restart MuMu, check ADB debugging, and run `01_ENV_CHECK_AND_REPAIR.bat` again.
 
 ### Google One still shows Lite
 

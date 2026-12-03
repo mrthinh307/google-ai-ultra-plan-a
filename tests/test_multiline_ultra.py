@@ -219,7 +219,7 @@ class PlanATests(unittest.TestCase):
 
         with self.assertRaises(mu.StateError) as caught:
             mu.query_library_purchases(TimeoutDevice())
-        self.assertIn("hết thời gian chờ", str(caught.exception))
+        self.assertIn("timed out", str(caught.exception))
 
     def test_library_json_maps_products_and_purchased_state(self):
         parser = getattr(mu, "library_row_to_purchase", None)
@@ -283,9 +283,9 @@ class PlanATests(unittest.TestCase):
 
     def test_manual_confirm_covers_all_plan_a_stages(self):
         expected = {
-            mu.STAGE_INITIAL: ("số tiền hôm nay", "tổng giá các kỳ sau"),
-            mu.STAGE_ADD_ULTRA: ("giữ lại 30GB", "thay Gmail", "Ultra có hiệu lực ngay", "ngày thu phí gộp lần đầu"),
-            mu.STAGE_STRIP_BASE: ("bỏ 30GB", "chỉ giữ Ultra"),
+            mu.STAGE_INITIAL: ("today's charge", "future renewal totals"),
+            mu.STAGE_ADD_ULTRA: ("30GB remains", "Gmail Add On is replaced", "Ultra effective date", "first combined renewal date"),
+            mu.STAGE_STRIP_BASE: ("30GB is removed", "only Ultra remains"),
         }
         for stage, phrases in expected.items():
             with self.subTest(stage=stage):
@@ -297,7 +297,7 @@ class PlanATests(unittest.TestCase):
                 self.assertFalse(confirmed)
                 for phrase in phrases:
                     self.assertIn(phrase, output.getvalue())
-                self.assertNotIn("mỗi mục dùng thử $0", output.getvalue())
+                self.assertNotIn("each item is a $0 trial", output.getvalue())
 
 
 if __name__ == "__main__":
