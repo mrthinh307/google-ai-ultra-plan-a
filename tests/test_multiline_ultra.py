@@ -157,6 +157,20 @@ class PlanATests(unittest.TestCase):
                     [purchase([BASE, ULTRA], "wrong-shape", 321)],
                 )
 
+    def test_recover_advances_initial_state_when_add_ultra_purchase_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = mu.StateStore(Path(tmp) / "state.json")
+            store.save(state_for(mu.STAGE_INITIAL, [BASE, GMAIL], "initial-token"))
+            recovered = mu.recover_state(
+                store,
+                self.offers,
+                [purchase([BASE, ULTRA], "add-ultra-token", 500)],
+            )
+            self.assertEqual(recovered["last_stage"], mu.STAGE_ADD_ULTRA)
+            self.assertEqual(recovered["products"], [BASE, ULTRA])
+            self.assertEqual(recovered["latest_token"], "add-ultra-token")
+            self.assertEqual(recovered["offer_tokens"][ULTRA], "ultra-regular")
+
     def test_invalid_resume_state_stops_before_query(self):
         bridge = FakeBridge(self.offers)
         with tempfile.TemporaryDirectory() as tmp:

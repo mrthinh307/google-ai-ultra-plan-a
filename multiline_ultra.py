@@ -468,8 +468,47 @@ def select_stage_purchase(purchases, expected_products, previous_tokens=()):
     return max(candidates, key=lambda row: int(row.get("purchaseTime") or 0))
 
 
+def recover_state(store, offers, purchases):
+    """Khôi phục giai đoạn cao nhất đã mua từ các giao dịch đang hoạt động."""
+    current = store.load()
+    stage_by_products = {
+        frozenset((BASE_SKU, GMAIL_SKU)): STAGE_INITIAL,
+        frozenset((BASE_SKU, ULTRA_SKU)): STAGE_ADD_ULTRA,
+        frozenset((ULTRA_SKU,)): STAGE_STRIP_BASE,
+    }
+    stage_rank = {
+        STAGE_INITIAL: 0,
+        STAGE_ADD_ULTRA: 1,
+        STAGE_STRIP_BASE: 2,
+    }
+    current_rank = stage_rank.get(current.get("last_stage"), -1)
+    candidates = []
+    for row in purchases:
+        if row.get("purchaseState", 1) != 1:
+            continue
+        stage = stage_by_products.get(frozenset(row.get("products") or []))
+        if stage is None or stage_rank[stage] < current_rank:
+            continue
+        candidates.append((row, stage))
+    if not candidates:
+        raise StateError("Không tìm thấy giao dịch đang hoạt động để khôi phục trạng thái")
+    purchase, stage = max(candidates, key=lambda item: int(item[0].get("purchaseTime") or 0))
+    if stage_rank[stage] == current_rank and current.get("products"):
+        return current
+    token_products = {
+        STAGE_INITIAL: (BASE_SKU, GMAIL_SKU),
+        STAGE_ADD_ULTRA: (BASE_SKU, ULTRA_SKU),
+        STAGE_STRIP_BASE: (ULTRA_SKU,),
+    }
+    offer_tokens = {
+        product: select_regular_offer(offers, product)["token"]
+        for product in token_products[stage]
+    }
+    return store.record(purchase, offer_tokens, stage)
+
+
 def recover_initial_state(store, offers, purchases):
-    """Ghi lại trạng thái initial từ đơn hàng 30GB + Gmail đã có."""
+    """Khôi phục riêng trạng thái initial để tương thích với mã gọi cũ."""
     current = store.load()
     if current.get("last_stage"):
         raise StateError("Tệp trạng thái đã có giai đoạn %s; không ghi đè trạng thái hiện tại" % current["last_stage"])
@@ -814,8 +853,8 @@ def main(argv=None):
                 return 0
             if args.stage == STAGE_RECOVER:
                 offers = bridge.query(products_for_query(STAGE_RECOVER))
-                state = recover_initial_state(store, offers, bridge.verify())
-                print("Đã khôi phục initial và lưu trạng thái %s" % store.path.resolve())
+                state = recover_state(store, offers, bridge.verify())
+                print("Đã khôi phục %s và lưu trạng thái %s" % (state["last_stage"], store.path.resolve()))
                 return 0
             controller = StageController(
                 bridge, store, manual_confirm, verify_retries=6, retry_delay=5,
