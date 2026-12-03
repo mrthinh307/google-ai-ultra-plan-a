@@ -1,0 +1,2 @@
+frida>=16,<17
+# Danh sach thu vien Python cua du an

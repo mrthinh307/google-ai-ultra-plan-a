@@ -1,0 +1,19 @@
+multiline-ultra-report/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+.mypy_cache/
+*.pyc
+.venv/
+.venv16/
+.runtime/
+.env
+.env.*
+_env.local.bat
+Google_AI_Ultra.zip
+
+# Cấu hình môi trường cục bộ do mục 01 tự tạo, chứa đường dẫn tuyệt đối tới adb
+_cau_hinh_moi_truong.bat
+_selftest_*.bat
+_t.bat
