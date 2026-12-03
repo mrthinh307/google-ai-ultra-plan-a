@@ -1,5 +1,6 @@
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -201,6 +202,24 @@ class PlanATests(unittest.TestCase):
         self.assertIsNotNone(deferred, "deferred strip-base must accept a confirmed plan change")
         self.assertEqual(deferred([combined], "p1")["purchaseToken"], "p1")
         self.assertEqual(deferred([ultra_only], "p1")["purchaseToken"], "p2")
+
+    def test_controller_reports_verification_progress(self):
+        bridge = FakeBridge(self.offers)
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            store = mu.StateStore(Path(tmp) / "state.json")
+            with redirect_stdout(output):
+                mu.StageController(bridge, store, confirm=lambda _message: True).run(mu.STAGE_INITIAL)
+        self.assertIn("verify", output.getvalue())
+
+    def test_library_read_timeout_becomes_state_error(self):
+        class TimeoutDevice:
+            def sh(self, *args, **kwargs):
+                raise subprocess.TimeoutExpired(args, kwargs.get("timeout", 0))
+
+        with self.assertRaises(mu.StateError) as caught:
+            mu.query_library_purchases(TimeoutDevice())
+        self.assertIn("hết thời gian chờ", str(caught.exception))
 
     def test_library_json_maps_products_and_purchased_state(self):
         parser = getattr(mu, "library_row_to_purchase", None)

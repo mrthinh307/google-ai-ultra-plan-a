@@ -179,7 +179,7 @@ Nếu kết quả là `add-ultra` cùng `g1.30gb, g1.ai.pro`, chạy bước 3.
 
 ### Script chờ lâu sau khi nhập `y`
 
-Script đang đọc lại `library.db` của Play. Nếu bị kẹt lâu, nhấn `Ctrl+C`, kiểm tra giao dịch trong Play rồi chạy `inspect`. Không mua lại giao dịch chỉ vì Terminal không in thêm dòng.
+Script sẽ in các dòng `[verify]` trong lúc đọc `library.db` của Play và thử lại đơn hàng. Nếu quá lâu không có dòng mới, nhấn `Ctrl+C`, kiểm tra giao dịch trong Play rồi chạy `inspect`. Không mua lại giao dịch chỉ vì Terminal chưa xác minh xong.
 
 ### `adb devices` hiển thị `offline`
 

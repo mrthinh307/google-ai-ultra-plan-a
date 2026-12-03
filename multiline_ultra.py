@@ -7,6 +7,7 @@ Tạo tham số thanh toán Billing 9.1.0 và mở màn hình thanh toán Play. 
 
 import argparse
 import json
+import subprocess
 import sys
 import threading
 import time
@@ -560,13 +561,19 @@ def query_library_purchases(device):
     remote = "/data/local/tmp/plan_a_library_live.db"
     local = Path("multiline-ultra-report/library-live.db")
     local.parent.mkdir(parents=True, exist_ok=True)
-    device.sh(
-        "shell",
-        "cp /data/data/com.android.vending/databases/library.db %s 2>/dev/null; chmod 666 %s" % (
-            remote, remote,
-        ),
-    )
-    device.sh("pull", remote, str(local), check=True)
+    print("   [verify] Dang doc library.db cua Google Play...", flush=True)
+    try:
+        device.sh(
+            "shell",
+            "cp /data/data/com.android.vending/databases/library.db %s 2>/dev/null; chmod 666 %s" % (
+                remote, remote,
+            ),
+            timeout=20,
+        )
+        device.sh("pull", remote, str(local), timeout=30, check=True)
+    except (subprocess.TimeoutExpired, RuntimeError) as exc:
+        raise StateError("ADB hết thời gian chờ khi đọc library.db; kiểm tra MuMu và chạy adb devices") from exc
+    print("   [verify] Da tai library.db, dang tim don hang...", flush=True)
     import sqlite3
     con = sqlite3.connect(str(local))
     try:
@@ -632,6 +639,7 @@ class StageController:
 
         purchase = None
         for attempt in range(self.verify_retries):
+            print("   [verify] Lan %d/%d..." % (attempt + 1, self.verify_retries), flush=True)
             if stage == STAGE_STRIP_BASE:
                 purchase = select_deferred_strip_purchase(
                     self.bridge.verify(), message["oldToken"],
@@ -642,9 +650,11 @@ class StageController:
                 )
             if purchase or attempt + 1 >= self.verify_retries:
                 break
+            print("   [verify] Chua thay don khop, thu lai sau %d giay..." % self.retry_delay, flush=True)
             time.sleep(self.retry_delay)
         if not can_advance(launched, purchase):
             raise StateError("Chưa tìm thấy đơn hàng mới khớp hoàn toàn sản phẩm của giai đoạn này. Dừng trước giai đoạn tiếp theo")
+        print("   [verify] Da tim thay don hang phu hop.", flush=True)
 
         offer_tokens = {row["product"]: row["offerToken"] for row in message["items"]}
         self.store.record(purchase, offer_tokens, stage)

@@ -179,7 +179,7 @@ If the result is `add-ultra` with `g1.30gb, g1.ai.pro`, run Stage 3.
 
 ### The script waits after entering `y`
 
-The script is reading Play's `library.db`. If it remains stuck for a long time, press `Ctrl+C`, check the transaction in Google Play, and run `inspect`. Do not purchase again only because the terminal has stopped printing output.
+The script prints `[verify]` progress lines while reading Play's `library.db` and retrying the order lookup. If no new line appears for a long time, press `Ctrl+C`, check the transaction in Google Play, and run `inspect`. Do not purchase again only because verification has not finished.
 
 ### `adb devices` shows `offline`
 
