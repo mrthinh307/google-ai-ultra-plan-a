@@ -1,110 +1,79 @@
-# Plan A - 30GB + Gmail Add On -> AI Ultra
+# Plan A - Windows Quick Start
 
-This tool implements a three-stage Google Play Billing 9.1.0 subscription workflow:
+This repository changes a Google One subscription through three stages:
 
-1. `initial` - create `g1.30gb + g1.workspace_addon`.
-2. `add-ultra` - keep 30GB and replace Gmail Add On with `g1.ai.pro` using `WITHOUT_PRORATION` at item level.
-3. `strip-base` - remove 30GB and keep only `g1.ai.pro`.
+```text
+30GB + Gmail -> 30GB + Google AI Ultra -> Google AI Ultra only
+```
 
-The script only opens the Google Play checkout screen. You must review and confirm each purchase yourself, then enter `y`. The script continues only after it verifies a new purchase with the exact expected product list.
+The script opens Google Play checkout. It never presses `Subscribe` for you. Always review the price, dates, products, and payment method before confirming a purchase.
 
-## Requirements
+## Before you start
 
-- Python 3.9 or newer.
-- A rooted Android phone or a rooted MuMu emulator with ADB debugging enabled.
+- Windows with MuMu (or a rooted Android device).
+- ROOT and ADB debugging enabled.
 - The target Google account signed in to Google Play and Google One.
-- A payment method linked to the account. The account should not have an existing Google One subscription before `initial`.
-- `adb.exe` installed and available on `PATH`, or configured through `ADB_PATH`.
+- A payment method linked to the account.
+- The account should not already have a Google One subscription when starting Stage 1.
 
-Install the Python dependencies:
+Start MuMu, sign in to the correct account, and keep the emulator connected during the whole process.
 
-```bash
-python -m pip install -r requirements.txt
-```
+## Recommended: run the automatic flow
 
-The script connects to the device, checks root, restarts Google One, starts a matching `frida-server`, and pushes `modules/module_910.apk`. Frida processes are cleaned up when the script exits. Run only one copy of the workflow at a time.
+1. Double-click `01_ENV_CHECK_AND_REPAIR.bat` and let it check/fix the environment.
+2. Optional but recommended: double-click `07_OFFLINE_SELF_TEST.bat`.
+3. Double-click `03_FULL_THREE_STAGE_AUTO.bat`.
+4. Enter one account alias, such as `account-1`, and reuse it for this account.
+5. For each checkout, review the screen and tap `Subscribe` yourself. Enter `y` only after the purchase finishes.
 
-Order verification reads Google Play's `library.db` directly instead of relying on Frida purchase callbacks, which can time out or conflict during class loading.
-
-## Usage
-
-On Windows, run the main menu:
+The automatic flow is:
 
 ```text
-PlanA_30GB_Gmail_to_Ultra.bat
+04 -> 08 -> 05 -> 08 -> 06
 ```
 
-The numbered launchers are also available:
+Stages 1 and 2 close immediately after `y`; recovery then runs in a fresh process before the next checkout. Stage 3 uses normal verification because removing 30GB may be deferred until expiry.
+
+## Manual files
+
+Use these only when you want to run one step at a time:
+
+| File | Action |
+| --- | --- |
+| `02_READ_ONLY_OFFERS_AND_SUBSCRIPTIONS.bat` | Read offers and current subscriptions; no purchase |
+| `04_STAGE_1_30GB_PLUS_GMAIL.bat` | Buy 30GB + Gmail Add On |
+| `08_RECOVER.bat` | Read Play purchases and update the state file |
+| `05_STAGE_2_REPLACE_GMAIL_WITH_ULTRA.bat` | Replace Gmail Add On with Ultra while keeping 30GB |
+| `08_RECOVER.bat` | Recover again before the next stage |
+| `06_STAGE_3_REMOVE_30GB_KEEP_ULTRA.bat` | Remove 30GB and keep Ultra |
+| `09_OPEN_CUSTOMER_GUIDE.bat` | Open the detailed customer guide |
+| `99_CLEANUP_STOP_FRIDA.bat` | Clean up after an interrupted run |
+
+If a manual stage stops after `y`, press `Ctrl+C` once, then run `08_RECOVER.bat` with the same alias. Do not buy the same stage again just because verification was slow.
+
+## Account aliases and state files
+
+Use the same alias for one Google account and a different alias for another account. State files are stored locally as:
 
 ```text
-01_ENV_CHECK_AND_REPAIR.bat
-02_READ_ONLY_OFFERS_AND_SUBSCRIPTIONS.bat
-03_FULL_THREE_STAGE_AUTO.bat
-04_STAGE_1_30GB_PLUS_GMAIL.bat
-05_STAGE_2_REPLACE_GMAIL_WITH_ULTRA.bat
-06_STAGE_3_REMOVE_30GB_KEEP_ULTRA.bat
-07_OFFLINE_SELF_TEST.bat
-08_RECOVER.bat
-09_OPEN_CUSTOMER_GUIDE.bat
-99_CLEANUP_STOP_FRIDA.bat
+multiline-ultra-report\<alias>.json
 ```
 
-You can also run the Python entry point directly.
+They contain purchase tokens. Never upload or share them.
 
-Inspect offers and the current subscription without changing anything:
+## Final check
 
-```bash
-python multiline_ultra.py --stage inspect
-```
+After Stage 3, verify in Google Play and Google One:
 
-Run the automated flow (`04 -> 08 -> 05 -> 08 -> 06`). Stages 1 and 2 close after `y`; recovery re-reads Google Play in a fresh process before the next checkout:
+- The subscription is active.
+- The next scheduled payment contains Ultra only.
+- 30GB is not scheduled to renew.
+- Google One shows Ultra benefits and the expected storage quota.
 
-```bash
-python multiline_ultra.py --stage auto
-```
+## Common problems
 
-Stage 3 keeps its normal verification because removing 30GB may be deferred until the current billing period ends.
+- **ADB/device not found:** restart MuMu, enable ADB debugging and ROOT, then run `01_ENV_CHECK_AND_REPAIR.bat` again.
+- **The automatic flow stops at recovery:** wait for its timeout message, then run `08_RECOVER.bat` manually with the same alias.
+- **Google One still shows Lite:** finish Stage 3, refresh Google One, and check the same account on the web.
 
-Run one stage:
-
-```bash
-python multiline_ultra.py --stage initial
-python multiline_ultra.py --stage add-ultra
-python multiline_ultra.py --stage strip-base
-```
-
-Recover the highest completed stage from an existing Google Play purchase without opening checkout:
-
-```bash
-python multiline_ultra.py --stage recover
-```
-
-Every launcher asks for an account alias containing letters, numbers, `_`, or `-`, for example `account-1`. Use a different alias for each Google account and reuse the same alias when continuing that account. Each alias maps to its own state file.
-
-The default state path is `multiline-ultra-report/plan-a-state.json`. To select a different file:
-
-```bash
-python multiline_ultra.py --stage auto --state multiline-ultra-report/account-a.json
-```
-
-If the saved state does not match the requested stage, the script stops before opening checkout. Never combine tokens from different accounts or workflows.
-
-## Stage verification
-
-- Stage 1: confirm 30GB, Gmail Add On, today's charge, item discounts, and future renewal totals.
-- Stage 2: confirm that 30GB remains, Gmail is replaced, the Ultra effective date, today's charge, the first combined renewal date, and future renewal totals.
-- Stage 3: confirm that the existing Ultra item is kept, 30GB is removed, today's charge, future renewal price, and the effective date. The checkout must clearly state that 30GB is being removed.
-
-After Stage 3, Google Play may still show a combined plan for the current billing period. Confirm that the next scheduled payment contains Ultra only and that 30GB will not renew.
-
-Prices and dates come from the Google Play checkout for the current account. The script does not hard-code currency values.
-
-## Offline checks
-
-```bash
-python -m unittest discover -s tests -v
-python -m py_compile multiline_ultra.py plan_a_device.py plan_a_launcher.py plan_a_menu.py plan_a_envcheck.py
-python -m zipfile -t modules/module_910.apk
-```
-
-For customer-facing instructions, see [`CUSTOMER_GUIDE.md`](CUSTOMER_GUIDE.md). For the detailed operator workflow, see [`OPERATIONS_GUIDE.md`](OPERATIONS_GUIDE.md) and [`STEP_BY_STEP_GUIDE.md`](STEP_BY_STEP_GUIDE.md).
+For the full operator notes, see [`OPERATIONS_GUIDE.md`](OPERATIONS_GUIDE.md). For detailed step-by-step instructions, see [`STEP_BY_STEP_GUIDE.md`](STEP_BY_STEP_GUIDE.md).
