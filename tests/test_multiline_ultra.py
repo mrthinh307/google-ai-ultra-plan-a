@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import multiline_ultra as mu
@@ -75,6 +76,18 @@ class FakeBridge:
         return [purchase(products, token, 100 + len(self.stages))]
 
 
+class VerifyOnceFailsBridge(FakeBridge):
+    def __init__(self, offers):
+        super().__init__(offers)
+        self.failed = False
+
+    def verify(self):
+        if self.stages and self.stages[-1] == mu.STAGE_INITIAL and not self.failed:
+            self.failed = True
+            raise mu.StateError("verification unavailable")
+        return super().verify()
+
+
 class FakeDevice:
     MODULE_REMOTE = "/data/local/tmp/module_910.apk"
 
@@ -137,6 +150,16 @@ class PlanATests(unittest.TestCase):
                 mu.STAGE_STRIP_BASE,
             ],
         )
+        self.assertEqual(
+            mu.auto_stage_plan(),
+            [
+                (mu.STAGE_INITIAL, True),
+                (mu.STAGE_RECOVER, False),
+                (mu.STAGE_ADD_ULTRA, True),
+                (mu.STAGE_RECOVER, False),
+                (mu.STAGE_STRIP_BASE, False),
+            ],
+        )
 
     def test_auto_flow_recovers_between_purchase_stages(self):
         bridge = FakeBridge(self.offers)
@@ -158,6 +181,62 @@ class PlanATests(unittest.TestCase):
                 [ULTRA],
             ],
         )
+
+    def test_auto_flow_falls_back_to_recovery_after_verification_error(self):
+        bridge = VerifyOnceFailsBridge(self.offers)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = mu.StateStore(Path(tmp) / "state.json")
+            controller = mu.StageController(
+                bridge, store, confirm=lambda _message: True, verify_retries=1,
+            )
+            controller.run_auto()
+            state = store.load()
+        self.assertEqual(state["last_stage"], mu.STAGE_STRIP_BASE)
+        self.assertEqual(state["products"], [ULTRA])
+
+    def test_deferred_confirmation_skips_same_process_verification(self):
+        bridge = FakeBridge(self.offers)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = mu.StateStore(Path(tmp) / "state.json")
+            controller = mu.StageController(
+                bridge, store, confirm=lambda _message: True,
+                verify_after_confirm=False,
+            )
+            result = controller.run(mu.STAGE_INITIAL)
+            state = store.load()
+        self.assertIsNone(result)
+        self.assertEqual(bridge.stages, [mu.STAGE_INITIAL])
+        self.assertEqual(state["last_stage"], "")
+
+    def test_isolated_auto_spawns_the_requested_stage_sequence(self):
+        args = SimpleNamespace(
+            state="state.json",
+            timeout=90,
+            frida_port=27042,
+            billing_module="/data/local/tmp/module_910.apk",
+            billing_module_source="module_910.apk",
+        )
+        calls = []
+
+        def fake_run(command, cwd, timeout):
+            calls.append((command, timeout))
+            return SimpleNamespace(returncode=0)
+
+        with patch("multiline_ultra.subprocess.run", side_effect=fake_run):
+            self.assertEqual(mu.run_isolated_auto(args), 0)
+
+        stages = [call[0][call[0].index("--stage") + 1] for call in calls]
+        self.assertEqual(stages, [
+            mu.STAGE_INITIAL,
+            mu.STAGE_RECOVER,
+            mu.STAGE_ADD_ULTRA,
+            mu.STAGE_RECOVER,
+            mu.STAGE_STRIP_BASE,
+        ])
+        self.assertIn("--defer-verification", calls[0][0])
+        self.assertIn("--defer-verification", calls[2][0])
+        self.assertNotIn("--defer-verification", calls[4][0])
+        self.assertEqual(calls[1][1], 300)
 
     def test_recover_initial_records_existing_purchase_without_launching(self):
         with tempfile.TemporaryDirectory() as tmp:

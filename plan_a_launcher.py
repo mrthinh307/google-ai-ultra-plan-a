@@ -300,8 +300,9 @@ STAGE_TEXT = {
         "title": "03 Automated flow - 04 -> 08 -> 05 -> 08 -> 06",
         "lines": [
             "Run Stage 1 -> recover -> Stage 2 -> recover -> Stage 3",
-            "Recovery re-reads Google Play after Stage 1 and Stage 2 before the next checkout",
+            "Stages 1 and 2 close after y; recovery re-reads Google Play in a fresh process before the next checkout",
             "Each purchase still requires manual review and confirmation with y",
+            "Stage 3 keeps normal verification because removing 30GB may be deferred until expiry",
             "You press Subscribe yourself. The account must not have Google One at the start",
         ],
         "prompt": "Enter the account alias, for example acc1 > ",

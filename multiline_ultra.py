@@ -449,6 +449,17 @@ def auto_stages():
     ]
 
 
+def auto_stage_plan():
+    """Return the isolated 04 -> 08 -> 05 -> 08 -> 06 plan."""
+    return [
+        (STAGE_INITIAL, True),
+        (STAGE_RECOVER, False),
+        (STAGE_ADD_ULTRA, True),
+        (STAGE_RECOVER, False),
+        (STAGE_STRIP_BASE, False),
+    ]
+
+
 def can_advance(launched, purchase):
     return bool(
         launched and launched.get("code") == 0 and purchase and purchase.get("purchaseToken")
@@ -569,6 +580,7 @@ def query_library_purchases(device):
     local.parent.mkdir(parents=True, exist_ok=True)
     print("   [verify] Reading Google Play library.db...", flush=True)
     try:
+        print("   [verify] Copying library.db from the device (20s timeout)...", flush=True)
         device.sh(
             "shell",
             "cp /data/data/com.android.vending/databases/library.db %s 2>/dev/null; chmod 666 %s" % (
@@ -576,16 +588,23 @@ def query_library_purchases(device):
             ),
             timeout=20,
         )
+        print("   [verify] Pulling the database to the host (30s timeout)...", flush=True)
         device.sh("pull", remote, str(local), timeout=30, check=True)
     except (subprocess.TimeoutExpired, RuntimeError) as exc:
         raise StateError("ADB timed out while reading library.db; check MuMu and run adb devices") from exc
-    print("   [verify] library.db downloaded; looking for the purchase...", flush=True)
+    print("   [verify] Database downloaded; opening SQLite and looking for the purchase...", flush=True)
     import sqlite3
-    con = sqlite3.connect(str(local))
     try:
-        raw_rows = con.execute(
-            "select inapp_purchase_data from ownership where doc_id like '%g1.%'"
-        ).fetchall()
+        con = sqlite3.connect(str(local), timeout=5)
+    except sqlite3.Error as exc:
+        raise StateError("Could not open the copied Google Play database: %s" % exc) from exc
+    try:
+        try:
+            raw_rows = con.execute(
+                "select inapp_purchase_data from ownership where doc_id like '%g1.%'"
+            ).fetchall()
+        except sqlite3.Error as exc:
+            raise StateError("Could not query the copied Google Play database: %s" % exc) from exc
     finally:
         con.close()
     rows = [library_row_to_purchase(raw) for (raw,) in raw_rows]
@@ -621,12 +640,14 @@ def validate_stage_state(stage, state):
 
 
 class StageController:
-    def __init__(self, bridge, store, confirm, verify_retries=1, retry_delay=0):
+    def __init__(self, bridge, store, confirm, verify_retries=1, retry_delay=0,
+                 verify_after_confirm=True):
         self.bridge = bridge
         self.store = store
         self.confirm = confirm
         self.verify_retries = max(1, verify_retries)
         self.retry_delay = max(0, retry_delay)
+        self.verify_after_confirm = verify_after_confirm
 
     def run(self, stage):
         state = self.store.load()
@@ -642,6 +663,9 @@ class StageController:
             raise StateError("Could not open checkout: %s" % launched.get("message", launched))
         if not self.confirm(message):
             raise UserAborted("Purchase was not confirmed; stopping the workflow")
+        if not self.verify_after_confirm:
+            print("   [verify] Deferred to the next recovery process.", flush=True)
+            return None
 
         purchase = None
         for attempt in range(self.verify_retries):
@@ -677,7 +701,19 @@ class StageController:
     def run_auto(self):
         results = []
         for stage in auto_stages():
-            results.append(self.recover() if stage == STAGE_RECOVER else self.run(stage))
+            if stage == STAGE_RECOVER:
+                results.append(self.recover())
+                continue
+            try:
+                results.append(self.run(stage))
+            except StateError as original:
+                print("   [auto] %s failed; attempting recovery before continuing." % stage, flush=True)
+                try:
+                    results.append(self.recover())
+                except StateError as recovery_error:
+                    raise StateError(
+                        "%s; automatic recovery also failed: %s" % (original, recovery_error)
+                    ) from recovery_error
         return results
 
 
@@ -821,7 +857,7 @@ def print_purchases(rows):
         ))
 
 
-def manual_confirm(message):
+def manual_confirm(message, defer_verification=False):
     print("\nStage %s" % message["stage"])
     for row in message["items"]:
         print("  %s %s" % ("[Keep]" if row["keep"] else "[Add/Replace]", row["product"]))
@@ -833,11 +869,52 @@ def manual_confirm(message):
         print("Stage 3. Check that 30GB is removed and only Ultra remains, today's charge, future renewal price, and the effective date. Then verify in Play that the next payment contains Ultra only. The current period may still show a combined plan.")
     else:
         raise StateError("Unknown confirmation stage %s" % message["stage"])
-    print("Tap Subscribe yourself. After the purchase completes and the result is correct, enter y to verify it. Enter anything else to stop.")
+    if defer_verification:
+        print("Tap Subscribe yourself. After checkout completes, enter y to close this stage. A fresh recovery process will verify the purchase.")
+    else:
+        print("Tap Subscribe yourself. After the purchase completes and the result is correct, enter y to verify it. Enter anything else to stop.")
     try:
-        return input("Verify the purchase again? [y/N] ").strip().lower() in ("y", "yes")
+        prompt = "Continue to recovery? [y/N] " if defer_verification else "Verify the purchase again? [y/N] "
+        return input(prompt).strip().lower() in ("y", "yes")
     except EOFError:
         return False
+
+
+def run_isolated_auto(args):
+    """Run each purchase/recovery stage in a fresh process."""
+    script = Path(__file__).resolve()
+    for stage, defer_verification in auto_stage_plan():
+        print("[auto] Starting %s%s" % (
+            stage,
+            " (verification deferred to recovery)" if defer_verification else "",
+        ), flush=True)
+        command = [
+            sys.executable,
+            str(script),
+            "--stage", stage,
+            "--state", str(args.state),
+            "--timeout", str(args.timeout),
+            "--frida-port", str(args.frida_port),
+            "--billing-module", str(args.billing_module),
+            "--billing-module-source", str(args.billing_module_source),
+        ]
+        if defer_verification:
+            command.append("--defer-verification")
+        try:
+            completed = subprocess.run(
+                command,
+                cwd=str(script.parent),
+                timeout=300 if stage == STAGE_RECOVER else None,
+            )
+            rc = completed.returncode
+        except subprocess.TimeoutExpired:
+            print("[auto] %s exceeded the 300-second recovery timeout." % stage, flush=True)
+            return 124
+        if rc != 0:
+            print("[auto] %s stopped with exit code %d." % (stage, rc), flush=True)
+            return rc
+    print("[auto] Isolated flow 04 -> 08 -> 05 -> 08 -> 06 completed.", flush=True)
+    return 0
 
 
 def parse_args(argv=None):
@@ -853,6 +930,8 @@ def parse_args(argv=None):
                         help="Billing 9.1.0 module path on the device")
     parser.add_argument("--billing-module-source", default=DEFAULT_BILLING_MODULE_SOURCE,
                         help="Local Billing 9.1.0 APK")
+    parser.add_argument("--defer-verification", action="store_true",
+                        help="Return after checkout confirmation; let a recovery process verify the purchase")
     return parser.parse_args(argv)
 
 
@@ -869,6 +948,8 @@ def main(argv=None):
     args = parse_args(argv)
     store = StateStore(args.state)
     try:
+        if args.stage == STAGE_AUTO:
+            return run_isolated_auto(args)
         with FridaBridge(timeout=args.timeout, frida_port=args.frida_port,
                          billing_module=args.billing_module,
                          billing_module_source=args.billing_module_source) as bridge:
@@ -884,13 +965,16 @@ def main(argv=None):
                 print("Recovered %s and saved state to %s" % (state["last_stage"], store.path.resolve()))
                 return 0
             controller = StageController(
-                bridge, store, manual_confirm, verify_retries=6, retry_delay=5,
+                bridge, store,
+                lambda message: manual_confirm(message, defer_verification=args.defer_verification),
+                verify_retries=6, retry_delay=5,
+                verify_after_confirm=not args.defer_verification,
             )
-            if args.stage == STAGE_AUTO:
-                controller.run_auto()
+            controller.run(args.stage)
+            if args.defer_verification:
+                print("Checkout confirmed; run recovery to verify and save state.")
             else:
-                controller.run(args.stage)
-            print("Verified and saved this stage to %s" % store.path.resolve())
+                print("Verified and saved this stage to %s" % store.path.resolve())
             return 0
     except UserAborted as exc:
         print("Stopped. %s" % exc)

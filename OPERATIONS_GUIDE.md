@@ -81,7 +81,9 @@ After recovery, run the next stage reported by the script with the same alias.
 
 ## 5. Menu and direct commands
 
-Use `PlanA_30GB_Gmail_to_Ultra.bat` or `00_MAIN_MENU_MULTI_ACCOUNT.bat` for the interactive menu. The automated option follows `04 -> 08 -> 05 -> 08 -> 06`: it recovers state after Stage 1 and Stage 2 before opening the next checkout. Direct commands are equivalent:
+Use `PlanA_30GB_Gmail_to_Ultra.bat` or `00_MAIN_MENU_MULTI_ACCOUNT.bat` for the interactive menu. The automated option follows `04 -> 08 -> 05 -> 08 -> 06`: Stages 1 and 2 close after `y`, then a fresh process recovers state before opening the next checkout. Direct commands are equivalent:
+
+Stage 3 keeps normal verification because removing 30GB may be deferred until expiry.
 
 ```powershell
 python multiline_ultra.py --stage inspect --state multiline-ultra-report\account-1.json

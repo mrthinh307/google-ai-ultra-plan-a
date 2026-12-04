@@ -115,7 +115,7 @@ Use the menu if preferred:
 
 You can also double-click `08_RECOVER.bat` to recover state. It asks only for the alias and does not open checkout.
 
-Menu choices are `1` inspect, `2` run the automated `04 -> 08 -> 05 -> 08 -> 06` flow, `3` Stage 1, `4` Stage 2, `5` Stage 3, `6` recover, and `0` exit.
+Menu choices are `1` inspect, `2` run the automated `04 -> 08 -> 05 -> 08 -> 06` flow, `3` Stage 1, `4` Stage 2, `5` Stage 3, `6` recover, and `0` exit. In the automated flow, Stages 1 and 2 hand off to a fresh recovery process after `y`; Stage 3 keeps normal verification because removal may be deferred until expiry.
 
 ## 7. Verify completion
 

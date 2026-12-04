@@ -57,11 +57,13 @@ Inspect offers and the current subscription without changing anything:
 python multiline_ultra.py --stage inspect
 ```
 
-Run the automated flow (`04 -> 08 -> 05 -> 08 -> 06`). Recovery re-reads Google Play after Stage 1 and Stage 2 before the next checkout:
+Run the automated flow (`04 -> 08 -> 05 -> 08 -> 06`). Stages 1 and 2 close after `y`; recovery re-reads Google Play in a fresh process before the next checkout:
 
 ```bash
 python multiline_ultra.py --stage auto
 ```
+
+Stage 3 keeps its normal verification because removing 30GB may be deferred until the current billing period ends.
 
 Run one stage:
 

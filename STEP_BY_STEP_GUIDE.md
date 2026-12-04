@@ -154,7 +154,7 @@ You can double-click:
 
 You can double-click `08_RECOVER.bat` to recover the state. It only asks for the alias and does not open checkout.
 
-Use the same alias for every stage, for example `acc1`. The automated menu option follows `04 -> 08 -> 05 -> 08 -> 06`, recovering state after Stage 1 and Stage 2 before the next checkout.
+Use the same alias for every stage, for example `acc1`. The automated menu option follows `04 -> 08 -> 05 -> 08 -> 06`; after `y`, Stages 1 and 2 hand off to a fresh recovery process before the next checkout.
 
 | Choice | Function |
 | --- | --- |
